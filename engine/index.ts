@@ -1,4 +1,5 @@
 import { validateCourse } from "./courses.ts";
+import { findDraft, saveProposal } from "./drafts.ts";
 import { rollDay, today, validateOptions, validateSettings } from "./plan.ts";
 import { review } from "./review.ts";
 import type { Action, Assessment, Enrollment, State, TutorAction } from "./types.ts";
@@ -25,6 +26,16 @@ function replace(state: State, updated: Enrollment): State {
 export function applyLearnerAction(previous: State, action: Action, now: number): State {
 	const state = rollDay(previous, now);
 	switch (action.kind) {
+		case "enrollDraft": {
+			const draft = findDraft(state, action.draftId);
+			check(draft.course, "Wait until the draft is ready to preview.");
+			const enrolled = applyLearnerAction(
+				state,
+				{ kind: "enroll", course: draft.course, target: action.target },
+				now,
+			);
+			return { ...enrolled, drafts: state.drafts.filter((item) => item !== draft) };
+		}
 		case "enroll": {
 			const course = validateCourse(action.course);
 			check(!state.courses.some((e) => e.course.id === course.id), "That course is already in your library.");
@@ -38,7 +49,7 @@ export function applyLearnerAction(previous: State, action: Action, now: number)
 				skills: {},
 				reviews: {},
 			};
-			return { ...state, courses: [...state.courses, enrollment], draft: null };
+			return { ...state, courses: [...state.courses, enrollment] };
 		}
 		case "settings": {
 			const settings = validateSettings(action.settings);
@@ -63,7 +74,8 @@ export function applyLearnerAction(previous: State, action: Action, now: number)
 		case "extend":
 			return { ...state, stopped: false, extraSeconds: (state.extraSeconds ?? 0) + state.settings.minutes * 60 };
 		case "discard":
-			return { ...state, draft: null };
+			findDraft(state, action.draftId);
+			return { ...state, drafts: state.drafts.filter((item) => item.id !== action.draftId) };
 		case "start":
 			validateOptions(state, action);
 			return state;
@@ -119,11 +131,8 @@ export function applyTutorAction(previous: State, action: TutorAction, now: numb
 		}
 		case "assess":
 			return assess(state, action.attempt, now);
-		case "proposal": {
-			const draft = validateCourse(action.course);
-			check(!state.courses.some((e) => e.course.id === draft.id), "Choose a fresh course ID for this draft.");
-			return { state: { ...state, draft } };
-		}
+		case "proposal":
+			return { state: saveProposal(state, action.course, action.draftId) };
 		case "pause":
 			return { state: { ...state, settings: { ...state.settings, enabled: !flag(action.paused) } } };
 		case "stop":

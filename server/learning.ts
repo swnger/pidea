@@ -1,4 +1,5 @@
 import { invalid, type PersonId, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { findDraft, startDraft } from "../engine/drafts.ts";
 import { applyLearnerAction, applyTutorAction, initial, nextRun, plan, today } from "../engine/index.ts";
 import { type PlanOptions, rollDay } from "../engine/plan.ts";
 import type { Action, Reply } from "../engine/types.ts";
@@ -165,13 +166,21 @@ export function change(learner: Learner, action: Action, now: number) {
 			reschedule(learner, now);
 			break;
 		}
-		case "draft":
-			if (learner.request || learner.state.pending)
-				throw invalid("args", "Finish or skip the current question before drafting a course.");
-			learner.session = tutors(learner).find((item) => !item.course)?.session ?? null;
-			learner.goal = action.goal;
-			request(learner, now);
-			break;
+		case "draft": {
+			// A user can queue research while another draft or a lesson is open.
+			// Builder inputs don't occupy the daily lesson's single delivery slot.
+			const session = tutors(learner).find((item) => !item.course)?.session;
+			if (!session) throw invalid("args", "Connect the Course Builder first.");
+			const requestId = uuidv7();
+			const draft =
+				action.draftId === undefined
+					? startDraft(learner.state, requestId, action.goal)
+					: findDraft(learner.state, action.draftId);
+			if (action.draftId === undefined) learner.state.drafts = [...learner.state.drafts, draft];
+			return { session, requestId, draft, goal: action.goal };
+		}
+		case "discard":
+			return;
 		case "start":
 			if (learner.request || learner.state.pending) return;
 			if (!assign(learner, now, action)) throw invalid("args", "Nothing left in this plan.");
@@ -179,7 +188,6 @@ export function change(learner: Learner, action: Action, now: number) {
 			break;
 		case "skip":
 		case "stop":
-		case "discard":
 			learner.goal = "";
 			finishRequest(learner, "");
 			break;
@@ -187,6 +195,7 @@ export function change(learner: Learner, action: Action, now: number) {
 			if (!learner.state.pending && !learner.goal) finishRequest(learner, "");
 			break;
 		case "extend":
+		case "enrollDraft":
 		case "enroll":
 			if (!learner.request) learner.status = "";
 			break;

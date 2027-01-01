@@ -21,6 +21,7 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
+import { withDrafts } from "../engine/drafts.ts";
 import type { State } from "../engine/types.ts";
 import { pideaPlugin } from "../plugin.ts";
 import { tutors } from "./sessions.ts";
@@ -70,6 +71,9 @@ export const Store = pideaPlugin.local("store", {
 	},
 });
 
+function currentProfile(row: Static<typeof ProfileRow>) {
+	return { ...row, state: withDrafts(row.state as State) };
+}
 export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(Store, (_, self) => {
 		const profiles = self.table(Profiles),
@@ -78,7 +82,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 		return {
 			profiles: self.queries(
 				profiles,
-				{ map: (row) => row },
+				{ map: currentProfile },
 				{
 					one: ({ person }: { person: PersonId }) => query(Profiles).where((row) => eq(row.person, person)),
 					forTutor: ({ people }: { people: PersonId[] }) =>
@@ -95,7 +99,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				{ map: (row) => row },
 				{ one: ({ session }: { session: SessionId }) => query(Bindings).where((row) => eq(row.session, session)) },
 			),
-			read: ({ person }, ctx) => self.tx(async (tx) => (await tx.get(profiles, { person })) ?? null, ctx),
+			read: ({ person }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(profiles, { person });
+					return row ? currentProfile(row) : null;
+				}, ctx),
 			// A revision is a claim: two planners, browsers or assessments cannot both win.
 			save: ({ profile, attempt, clearCourse }, ctx) =>
 				self.tx(async (tx) => {

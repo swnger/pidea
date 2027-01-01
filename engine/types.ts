@@ -40,11 +40,12 @@ export type Activity = {
 	seconds: number;
 };
 export type Pending = Activity & { id: string; question: string; help: string };
+export type CourseDraft = { id: string; goal: string; course: Course | null };
 export type State = {
 	tutors?: { course: string; session: string }[];
 	settings: Settings;
 	courses: Enrollment[];
-	draft: Course | null;
+	drafts: CourseDraft[];
 	pending: Pending | null;
 	day: string;
 	spent: Record<string, number>;
@@ -53,11 +54,13 @@ export type State = {
 };
 export type Action =
 	| { kind: "enroll"; course: Course; target: number }
+	| { kind: "enrollDraft"; draftId: string; target: number }
 	| { kind: "settings"; settings: Settings }
 	| { kind: "course"; course: string; paused: boolean; minutes: number; target: number; focus: string }
-	| { kind: "skip" | "stop" | "extend" | "discard" }
+	| { kind: "skip" | "stop" | "extend" }
 	| { kind: "start"; course?: string; skill?: string; reviewOnly?: boolean }
-	| { kind: "draft"; goal: string };
+	| { kind: "discard"; draftId: string }
+	| { kind: "draft"; goal: string; draftId?: string };
 export type Assessment = {
 	id: string;
 	rating: "Again" | "Hard" | "Good" | "Easy" | "Ungraded";
@@ -71,7 +74,7 @@ export type Assessment = {
 export type TutorAction =
 	| { kind: "question"; id: string; question: string; help: string }
 	| { kind: "assess"; attempt: Assessment }
-	| { kind: "proposal"; course: Course }
+	| { kind: "proposal"; course: Course; draftId?: string }
 	| { kind: "skip" | "stop" | "extend" }
 	| { kind: "pause"; paused: boolean };
 

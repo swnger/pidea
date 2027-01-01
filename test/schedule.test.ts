@@ -110,3 +110,23 @@ it("routes the opening to the planned course, preserves it across unrelated rese
 	assert.equal(learner.wakeAtMs, 0);
 	assert.equal(learner.state.settings.enabled, false);
 });
+
+it("queues multiple builder goals independently of the current scheduled lesson", () => {
+	const learner = setup();
+	bind(learner, "builder" as SessionId, monday - 1, "");
+	schedule(learner, monday);
+	const { request, session } = learner;
+	const a = change(learner, { kind: "draft", goal: "Learn music" }, monday);
+	const b = change(learner, { kind: "draft", goal: "Learn drawing" }, monday);
+	assert.ok(a && b);
+	assert.notEqual(a.draft.id, b.draft.id);
+	assert.equal(a.session, "builder");
+	respond(learner, { kind: "proposal", draftId: b.draft.id, course: { ...bundled[1], id: "drawing" } }, monday, "");
+	assert.equal(learner.state.drafts[0].course, null);
+	assert.equal(learner.state.drafts[1].course?.id, "drawing");
+	change(learner, { kind: "discard", draftId: a.draft.id }, monday);
+	assert.equal(learner.state.drafts.length, 1);
+	assert.equal(learner.request, request);
+	assert.equal(learner.session, session);
+	assert.equal(learner.state.pending?.course, bundled[0].id);
+});

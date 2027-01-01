@@ -34,6 +34,12 @@ const attempt = obj({
 const slug = described(str({ max: 64 }), "Unique lowercase hyphenated slug starting with a letter.");
 const title = str({ max: 120 });
 const curriculum = obj({
+	draftId: opt(
+		described(
+			str({ max: 64 }),
+			"Exact draftId from the request or context. Omit only for a new course started directly in chat.",
+		),
+	),
 	id: slug,
 	title,
 	goals: arr(str({ max: 500 })),
@@ -97,7 +103,7 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 	const contextTool = tool(
 		"context",
 		role === "builder"
-			? "Read the course goal sent from Pidea."
+			? "Read the draft list, including draft IDs, titles and goals."
 			: "Read the assigned activity, settings, skill map, budget and review dates. Times in epoch milliseconds.",
 		obj({}),
 	);
@@ -108,7 +114,11 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 				"proposal",
 				"Save a curriculum draft for learner approval, not enrollment. Use 4–10 skills and a few concepts each.",
 				curriculum,
-				(course) => ({ kind: "proposal", course: { ...course, schemaVersion: 1, revision: 1 } }),
+				({ draftId, ...course }) => ({
+					kind: "proposal",
+					...(draftId ? { draftId } : {}),
+					course: { ...course, schemaVersion: 1, revision: 1 },
+				}),
 			),
 		];
 	return [

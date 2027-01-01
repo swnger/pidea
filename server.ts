@@ -18,7 +18,7 @@ import { rollDay } from "./engine/plan.ts";
 import type { State } from "./engine/types.ts";
 import { pideaPlugin } from "./plugin.ts";
 import { assertTutor, type Root } from "./server/access.ts";
-import { deliver, serveDelivery } from "./server/delivery.ts";
+import { deliver, sendDraft, serveDelivery } from "./server/delivery.ts";
 import { bind, change, newLearner, resetCourse, respond } from "./server/learning.ts";
 import { tutors } from "./server/sessions.ts";
 import { type Learner, Store, serveStore } from "./server/store.ts";
@@ -51,6 +51,7 @@ async function editProfile(
 		(structuredClone(await store.read({ person }, root)) as Learner | null) ?? newLearner(person, timeZone);
 	if (revision !== learner.revision) throw stale();
 	const previous = learner.request;
+	let draftRequest: ReturnType<typeof change>;
 	if ("replacement" in edit) {
 		if (edit.replacement) await assertTutor(root, person, edit.replacement);
 		resetCourse(learner, edit.course, edit.replacement);
@@ -60,7 +61,7 @@ async function editProfile(
 		bind(learner, session, epochNow(), edit.course);
 	} else {
 		const action = validate(() => JSON.parse(edit.action));
-		validate(() => change(learner, action, epochNow()));
+		draftRequest = validate(() => change(learner, action, epochNow()));
 		if (learner.state.settings.enabled && action.kind === "settings") {
 			for (const { session, course } of tutors(learner))
 				if (learner.state.courses.some((item) => item.course.id === course && !item.paused))
@@ -69,6 +70,7 @@ async function editProfile(
 	}
 	if (!(await store.save({ profile: learner, ...("replacement" in edit ? { clearCourse: edit.course } : {}) }, root)))
 		throw stale();
+	if (draftRequest) await sendDraft(root, person, draftRequest);
 	if (learner.request && learner.request !== previous) await deliver(root, learner, "session" in edit);
 	return null;
 }
@@ -90,7 +92,15 @@ async function tutorCall(root: Root, session: SessionId, person: PersonId | unde
 		courses: state.courses.filter((item) => item.course.id === binding.course),
 		pending: state.pending?.course === binding.course ? state.pending : null,
 	};
-	return JSON.stringify(teachingContext({ state: scoped, goal: binding.course ? "" : learner.goal }));
+	const lesson = teachingContext({ state: scoped, goal: binding.course ? "" : learner.goal });
+	if (binding.course) return JSON.stringify(lesson);
+	const drafts = state.drafts.map(({ id, course, goal }) => ({
+		draftId: id,
+		courseId: course?.id,
+		title: course?.title,
+		goal,
+	}));
+	return JSON.stringify({ ...lesson, drafts });
 }
 
 export default defineFacet((host) => {

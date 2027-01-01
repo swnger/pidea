@@ -29,9 +29,9 @@ for (const course of bundled)
 	test(`${course.title}: proposal, placement, restart, later review and lapse`, () => {
 		const draft = applyTutorAction(initial("UTC"), { kind: "proposal", course }, now).state;
 		assert.equal(draft.courses.length, 0);
-		assert.deepEqual(draft.draft, course);
-		let state = applyLearnerAction(draft, { kind: "enroll", course, target: 4 }, now);
-		assert.equal(state.draft, null);
+		assert.deepEqual(draft.drafts[0].course, course);
+		let state = applyLearnerAction(draft, { kind: "enrollDraft", draftId: course.id, target: 4 }, now);
+		assert.deepEqual(state.drafts, []);
 		assert.throws(() =>
 			applyLearnerAction(state, { kind: "enroll", course: { ...course, revision: 2 }, target: 4 }, now),
 		);
@@ -125,4 +125,21 @@ test("FSRS-7 ratings and desired recall influence timing; ungraded is a no-op", 
 	assert.equal(review(item, "Ungraded", 0.95, item.due), undefined);
 	assert.match(item.model, /FSRS-7/);
 	assert.throws(() => review({ ...item, model: "other" }, "Good", 0.95, item.due));
+});
+
+test("revisions, enrollment and discard affect only the selected draft", () => {
+	const [first, second] = bundled;
+	const a = applyTutorAction(initial("UTC"), { kind: "proposal", course: first }, now).state;
+	const b = applyTutorAction(a, { kind: "proposal", course: second }, now).state;
+	assert.throws(() => applyTutorAction(b, { kind: "proposal", course: first }, now));
+	const update = { kind: "proposal" as const, draftId: first.id, course: { ...first, title: "Refined" } };
+	const revised = applyTutorAction(b, update, now).state;
+	assert.equal(revised.drafts[0].course?.title, "Refined");
+	assert.equal(b.drafts[0].course?.title, first.title);
+	const enrolled = applyLearnerAction(revised, { kind: "enrollDraft", draftId: second.id, target: 4 }, now);
+	assert.equal(enrolled.courses[0].course.title, second.title);
+	assert.deepEqual(enrolled.drafts, [revised.drafts[0]]);
+	const discarded = applyLearnerAction(enrolled, { kind: "discard", draftId: first.id }, now);
+	assert.deepEqual(discarded.drafts, []);
+	assert.throws(() => applyTutorAction(discarded, update, now));
 });

@@ -2,7 +2,9 @@ import {
 	contribute,
 	epochNow,
 	type FacetHost,
+	type PersonId,
 	type PiRoamPrincipal,
+	type SessionId,
 	sleep,
 	until,
 	withAbortSignal,
@@ -11,6 +13,7 @@ import {
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { CheckIn } from "../contract.ts";
+import type { CourseDraft } from "../engine/types.ts";
 import { pideaPlugin } from "../plugin.ts";
 import { assertTutor, type Root } from "./access.ts";
 import { finishRequest, schedule } from "./learning.ts";
@@ -27,6 +30,28 @@ function instruction(learner: Learner, replacement: boolean) {
 			? "Resume by showing just the saved question."
 			: `For activity ${learner.state.pending?.id}, save and ask one kind opening question, then wait. If the activity is no longer current or a question is already saved, do nothing.`;
 	return `Pidea · Read the current Pidea context. ${task} Use only Pidea tools. Never grade an opening or continue automatically.`;
+}
+
+// Each follow-up carries its own immutable target. A later request cannot
+// replace the goal of a draft that is still being researched.
+export async function sendDraft(
+	root: Root,
+	person: PersonId,
+	{ session, requestId, draft, goal }: { session: SessionId; requestId: string; draft: CourseDraft; goal: string },
+) {
+	await assertTutor(root, person, session);
+	const control = await root.get(SessionControl, { session });
+	const label = draft.course ? `Refine ${draft.course.title}` : `Draft: ${draft.goal.slice(0, 100)}`;
+	await control.send(
+		{
+			text: `Pidea · Work on draftId ${draft.id} only. Check pidea__context first; if that draft is no longer listed, stop. Research the learner’s request and submit pidea__proposal with this exact draftId. Learner request: ${JSON.stringify(goal)}`,
+			author: { kind: "plugin", plugin: pideaPlugin.name, name: "Pidea" },
+			entry: { kind: CheckIn.kind, data: { label } },
+			requestId,
+			whenBusy: "followUp",
+		},
+		root,
+	);
 }
 
 // An accepted input isn't an answer. Confirm the final message separately without another model turn.

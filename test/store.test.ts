@@ -3,7 +3,9 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type PersonId, type SessionId } from "@earendil-works/pi-roam/v1";
 import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
-import { applyLearnerAction, bundled } from "../engine/index.ts";
+import { Profile } from "../contract.ts";
+import { applyLearnerAction, applyTutorAction, bundled } from "../engine/index.ts";
+import type { State } from "../engine/types.ts";
 import { newLearner } from "../server/learning.ts";
 import { tutors } from "../server/sessions.ts";
 import { Store } from "../server/store.ts";
@@ -58,6 +60,42 @@ it("claims bindings together, clears only one course’s attempts and releases a
 			other.state.tutors = [a, b, draft];
 			assert(await store.save({ profile: other }, ctx));
 		}, context);
+	} finally {
+		await server.close(context);
+	}
+});
+
+it("keeps a legacy draft through an upgrade, another proposal and a server restart", async () => {
+	const root = fileURLToPath(new URL("../", import.meta.url));
+	let server = await testServer({ plugins: [root] }, context);
+	try {
+		const principal = await owner(server, context);
+		const profile = newLearner(principal.person, "UTC");
+		const { drafts, ...old } = profile.state;
+		assert.deepEqual(drafts, []);
+		await server.host.root(async (ctx) => {
+			const store = await ctx.get(Store, {});
+			assert.ok(await store.save({ profile: { ...profile, state: { ...old, draft: bundled[0] } } }, ctx));
+			const upgraded = await store.read({ person: principal.person }, ctx);
+			assert.ok(upgraded);
+			const state = upgraded.state as State;
+			assert.deepEqual(state.drafts[0].course, bundled[0]);
+			const updated = applyTutorAction(state, { kind: "proposal", course: bundled[1] }, Date.now()).state;
+			assert.ok(await store.save({ profile: { ...upgraded, state: updated } }, ctx));
+		}, context);
+		server = await server.restart(context);
+		await server.host.root(
+			async (ctx) => {
+				const profile = await ctx.get(Profile, {});
+				const state = profile.snapshot.value!.state as State;
+				assert.deepEqual(
+					state.drafts.map((item) => item.course),
+					bundled,
+				);
+			},
+			context,
+			{ principal },
+		);
 	} finally {
 		await server.close(context);
 	}

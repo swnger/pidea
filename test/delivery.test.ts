@@ -9,6 +9,7 @@ import {
 	owner,
 	person,
 	TEST_MODEL_PROVIDER,
+	type TestServer,
 	testModelProvider,
 	testServer,
 	within,
@@ -21,38 +22,45 @@ import { type Learner, Store } from "../server/store.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const question = "Why might a successful write be missing when you refresh?";
 
+async function privateSessions(current: () => TestServer, script: string[]) {
+	const server = current();
+	const principal = await owner(server, context);
+	const key = { person: principal.person };
+	const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+	const provider = await testModelProvider(server, { workspace: pi, by: principal, script }, context);
+	return () =>
+		current().host.root(
+			async (ctx) =>
+				sessionOf(
+					(
+						await makeWorkspace(
+							await ctx.get(Things, {}),
+							SessionWorkspace,
+							{
+								workspace: pi,
+								name: "Tutor",
+								by: { kind: "person", ...key },
+								input: {
+									shared: false,
+									location: null,
+									model: { provider, model: "faux-1" as ModelId, thinking: "off" },
+								},
+							},
+							ctx,
+						)
+					).workspace,
+				),
+			context,
+		);
+}
+
 it("delivers once to a private native conversation, isolates profiles and survives a server restart", async () => {
 	let server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);
 	try {
 		const principal = await owner(server, context);
 		const other = await person(server, { name: "Another learner" }, context);
 		const key = { person: principal.person };
-		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-		const provider = await testModelProvider(server, { workspace: pi, by: principal, script: [question] }, context);
-		const create = () =>
-			server.host.root(
-				async (ctx) =>
-					sessionOf(
-						(
-							await makeWorkspace(
-								await ctx.get(Things, {}),
-								SessionWorkspace,
-								{
-									workspace: pi,
-									name: "Tutor",
-									by: { kind: "person", ...key },
-									input: {
-										shared: false,
-										location: null,
-										model: { provider, model: "faux-1" as ModelId, thinking: "off" },
-									},
-								},
-								ctx,
-							)
-						).workspace,
-					),
-				context,
-			);
+		const create = await privateSessions(() => server, [question]);
 		const session = await create();
 		const timeZone = "UTC";
 		await server.host.root(
@@ -242,6 +250,68 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 		await assert.rejects(call(second));
 		assert.equal(((await snapshot()).state as State).pending, null);
 		assert.equal((await call(fresh)).courses[0].id, bundled[0].id);
+		assert.deepEqual(server.errors, []);
+	} finally {
+		await server.close(context);
+	}
+});
+
+it("queues two requests in one native builder and accepts independent proposals in reverse order", async () => {
+	const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);
+	try {
+		const principal = await owner(server, context);
+		const create = await privateSessions(() => server, ["Researching one.", "Researching two."]);
+		const session = await create();
+		const timeZone = "UTC";
+		const goals = ["Explain inflation", "Read a map"];
+		await server.host.root(
+			async (ctx) => {
+				const profile = await ctx.get(Profile, {});
+				await profile.bind({ session, course: "", timeZone, revision: 0 }, ctx);
+				for (const [index, goal] of goals.entries())
+					await profile.change(
+						{ action: JSON.stringify({ kind: "draft", goal }), timeZone, revision: index + 1 },
+						ctx,
+					);
+			},
+			context,
+			{ principal },
+		);
+		await server.host.root(
+			async (ctx) => {
+				const tutor = await ctx.get(Tutor, {});
+				const { drafts } = JSON.parse(await tutor.context(ctx));
+				assert.deepEqual(
+					drafts.map((item: { goal: string }) => item.goal),
+					goals,
+				);
+				for (const index of [1, 0])
+					await tutor.submit(
+						{
+							action: JSON.stringify({
+								kind: "proposal",
+								draftId: drafts[index].draftId,
+								course: bundled[index],
+							}),
+						},
+						ctx,
+					);
+			},
+			context,
+			{ principal: { kind: "worker", session } },
+		);
+		await server.host.root(
+			async (ctx) => {
+				const profile = await ctx.get(Profile, {});
+				const state = profile.snapshot.value!.state as State;
+				assert.deepEqual(
+					state.drafts.map((item) => item.course),
+					bundled,
+				);
+			},
+			context,
+			{ principal },
+		);
 		assert.deepEqual(server.errors, []);
 	} finally {
 		await server.close(context);

@@ -37,7 +37,7 @@ export function initial(timeZone: string): State {
 			retention: 0.9,
 		}),
 		courses: [],
-		draft: null,
+		drafts: [],
 		pending: null,
 		day: "",
 		spent: {},
