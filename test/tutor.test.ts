@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/pi-roam/v1";
+import {
+	owner,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	testHarness,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { Profile, Tutor } from "../contract.ts";
+import { bundled } from "../engine/courses.ts";
+import { initial } from "../engine/plan.ts";
+import { teachingContext } from "../tutor/context.ts";
+
+it("reports estimated active time across courses, not elapsed time", () => {
+	const state = initial("UTC");
+	state.spent = { spanish: 60, physics: 120 };
+	assert.equal(teachingContext({ state }).remainingSeconds, 120);
+	state.extraSeconds = 300;
+	assert.equal(teachingContext({ state }).remainingSeconds, 420);
+});
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+async function ask(
+	agent: TestHarness,
+	input: string,
+	verb: string,
+	args: Record<string, string | number | boolean>,
+	response: string,
+) {
+	agent.respond([
+		fauxAssistantMessage([fauxToolCall(`pidea__${verb}`, args)], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText(response)]),
+	]);
+	assert.equal((await agent.ask(input, context)).status, "done");
+	assert.deepEqual(agent.errors, []);
+	assert(agent.sections().has("pidea"));
+	const result = agent.results().at(-1);
+	assert(result && !result.isError, result?.text);
+	return JSON.parse(result.text);
+}
+
+it("offers tutoring only after private binding and keeps it across worker restarts", async () => {
+	const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);
+	let agent: TestHarness | undefined;
+	try {
+		agent = await testHarness(server, { plugins: [root] }, context);
+		const { session, workspace } = agent;
+		agent.respond([fauxAssistantMessage([fauxText("Hello.")])]);
+		assert.equal((await agent.ask("Hello.", context)).status, "done");
+		assert(!agent.sections().has("pidea"));
+		const principal = await owner(server, context);
+		await server.host.root(
+			async (ctx) => {
+				const place = await ctx.get(Workspace, { workspace });
+				await place.setPrivate!({ private: true }, ctx);
+				const profile = await ctx.get(Profile, {});
+				await profile.bind({ session, revision: 0, timeZone: "UTC" }, ctx);
+				const course = bundled.find((course) => course.id === "spanish");
+				await profile.change(
+					{ action: JSON.stringify({ kind: "enroll", course, target: 4 }), timeZone: "UTC", revision: 1 },
+					ctx,
+				);
+			},
+			context,
+			{ principal },
+		);
+		const plan = await ask(agent, "Let's practice.", "continue", {}, "Let's start with a greeting.");
+		assert.equal(plan.remainingSeconds, 300);
+		const id = plan.pending.id;
+		const question = "How would you greet your neighbor at 9 am?";
+		await ask(agent, "I'm ready.", "question", { id, question, help: "" }, question);
+		await agent.restart(context);
+		await agent.host.root(async (ctx) => {
+			const tutor = await ctx.get(Tutor, {});
+			await until(tutor.bound, (v) => v, ctx);
+		}, context);
+		const resumed = await ask(agent, "Could you repeat that?", "context", {}, question);
+		assert.equal(resumed.pending.question, question);
+		assert.equal(resumed.pending.id, id);
+		const done = await ask(
+			agent,
+			"Buenos días.",
+			"assess",
+			{
+				id,
+				help: "",
+				assessment: "Chose the morning greeting independently.",
+				misconception: "",
+				level: 4,
+				rating: "Good",
+				placementDone: false,
+				focus: "",
+			},
+			"That's the morning greeting.",
+		);
+		assert.equal(done.pending, null);
+		assert.equal(done.remainingSeconds, 300 - plan.pending.seconds);
+		const progress = await ask(
+			agent,
+			"Show my progress.",
+			"context",
+			{},
+			"You used a morning greeting independently.",
+		);
+		assert.equal(progress.courses[0].skills[0].progress.level, 4);
+		assert(progress.courses[0].dueAtEpochMs[plan.pending.concept] > 0);
+	} finally {
+		try {
+			await agent?.close(context);
+		} finally {
+			await server.close(context);
+		}
+	}
+});

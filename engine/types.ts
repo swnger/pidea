@@ -73,3 +73,6 @@ export type TutorAction =
 	| { kind: "proposal"; course: Course }
 	| { kind: "skip" | "stop" | "extend" }
 	| { kind: "pause"; paused: boolean };
+
+/** Tutor protocol, including actions coordinated by the server rather than graded by the engine. */
+export type Reply = TutorAction | { kind: "continue"; reviewOnly?: boolean } | { kind: "settings"; settings: Settings };

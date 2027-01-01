@@ -1,0 +1,33 @@
+import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationId, defineExtension, section } from "@earendil-works/pi-roam/v1/worker";
+import { HarnessPlugins, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import { Tutor } from "./contract.ts";
+import { pideaPlugin } from "./plugin.ts";
+import { teachingPolicy } from "./tutor/policy.ts";
+import { tutorTools } from "./tutor/tools.ts";
+
+export default defineFacet((host) => {
+	contribute(host, pideaPlugin.id("teaching"), (self) => {
+		const { bound } = self.get(Tutor, {});
+		const settings = self.registry(SessionSettings);
+		const isTutor = (conversation: ConversationId) => {
+			const current = settings.value;
+			return (
+				bound.value && current?.known === true && !current.ended && current.main === conversationKey(conversation)
+			);
+		};
+		const tutor = defineExtension({
+			name: pideaPlugin.id("tutoring"),
+			sections: [section("pidea", ({ conversationId }) => (isTutor(conversationId) ? teachingPolicy : undefined))],
+			tools: tutorTools(isTutor),
+		});
+		// Withhold the entire extension from unbound sessions. The server still checks every call,
+		// including a call already in flight when the learner changes tutor sessions.
+		const extensions = self.writable<readonly (typeof tutor)[]>([]);
+		self.contribute(HarnessPlugins, extensions);
+		self.on(bound, ({ value }) => {
+			extensions.set(value ? [tutor] : []);
+		});
+	});
+});
