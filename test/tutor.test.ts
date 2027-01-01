@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type JsonValue, until, Workspace } from "@earendil-works/pi-roam/v1";
 import {
+	builtInPlugin,
 	owner,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
@@ -26,13 +27,7 @@ it("reports estimated active time across courses, not elapsed time", () => {
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-async function ask(
-	agent: TestHarness,
-	input: string,
-	verb: string,
-	args: Record<string, string | number | boolean>,
-	response: string,
-) {
+async function ask(agent: TestHarness, input: string, verb: string, args: Record<string, JsonValue>, response: string) {
 	agent.respond([
 		fauxAssistantMessage([fauxToolCall(`pidea__${verb}`, args)], { stopReason: "toolUse" }),
 		fauxAssistantMessage([fauxText(response)]),
@@ -134,5 +129,81 @@ it("offers tutoring only after private binding and keeps it across worker restar
 		} finally {
 			await server.close(context);
 		}
+	}
+});
+
+it("uses normal Roam shell access for builder research, but not for a course tutor", async () => {
+	const plugins = [root, builtInPlugin("environments"), builtInPlugin("tools")];
+	const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);
+	try {
+		const principal = await owner(server, context);
+		for (const course of ["", bundled[0].id]) {
+			const agent = await testHarness(server, { plugins, settings: "agent thing" }, context);
+			try {
+				const { workspace, session } = agent;
+				await server.host.root(
+					async (ctx) => {
+						const place = await ctx.get(Workspace, { workspace });
+						await place.setPrivate!({ private: true }, ctx);
+						const profile = await ctx.get(Profile, {});
+						const timeZone = "UTC";
+						if (course)
+							await profile.change(
+								{
+									action: JSON.stringify({ kind: "enroll", course: bundled[0], target: 4 }),
+									timeZone,
+									revision: 2,
+								},
+								ctx,
+							);
+						await profile.bind({ course, session, timeZone, revision: course ? 3 : 0 }, ctx);
+					},
+					context,
+					{ principal },
+				);
+				await agent.host.root(async (ctx) => {
+					const tutor = await ctx.get(Tutor, {});
+					await until(tutor.bound, (v) => v, ctx);
+					if (!course) await until(tutor.builder, (v) => v, ctx);
+				}, context);
+				const harness = await agent.harness(context);
+				agent.respond([
+					fauxAssistantMessage([fauxToolCall("bash", { command: "printf pidea-research" })], {
+						stopReason: "toolUse",
+					}),
+					fauxAssistantMessage([fauxText("Done.")]),
+				]);
+				const run = await harness.submit(
+					undefined,
+					{
+						text: course ? "Open a lesson" : "Research a course",
+						author: { kind: "plugin", plugin: pideaPlugin.name, name: "Pidea" },
+						requestId: "test-research",
+					},
+					context,
+				);
+				await (await harness.durable.submission(run, context))!.wait(context);
+				const result = agent.results().at(-1);
+				assert.ok(result);
+				assert.equal(result.isError, !!course, result.text);
+				assert.match(result.text, course ? /Use only Pidea tools/ : /pidea-research/);
+				assert.match(agent.sections().get("pidea") ?? "", course ? /patient tutor/ : /Course Builder/);
+				if (!course) {
+					const { id, title, goals, skills } = bundled[1];
+					await ask(
+						agent,
+						"Save this curriculum for review.",
+						"proposal",
+						{ id, title, goals, skills },
+						"Ready to review.",
+					);
+				}
+				assert.deepEqual(agent.errors, []);
+			} finally {
+				await agent.close(context);
+			}
+		}
+	} finally {
+		await server.close(context);
 	}
 });

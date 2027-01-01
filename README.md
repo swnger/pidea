@@ -34,6 +34,12 @@ Five minutes is the suggested **total** per day. Allocations are relative shares
 
 After setup, you can learn entirely in chat. Try “why this question?”, “hint”, “just tell me”, “review only”, “show my progress”, “pause delivery” or “resume”. A course pause, stopping today and pausing all scheduled lessons are different controls.
 
+### Research with the Course Builder
+
+**Courses → New course → Build your own** opens a private Global session. Give it your goal and any relevant URLs, repository names or absolute paths. For example: “Use the PostgreSQL documentation and my notes in `/path/to/notes` to plan a course on replication. Cite the references you used.” Review the proposed course or choose **Refine in Course Builder** before enrolling.
+
+The builder inherits ordinary Roam session permissions, **not** a read-only sandbox. It can use the native terminal, files and other tools when enabled. Access to websites and repositories depends on the machine’s network, installed commands and credentials. Check those permissions before using private material. No dedicated search plugin or additional credentials are required by Pidea. Scheduled lessons never invoke the builder.
+
 ### Managing a course
 
 Under **Courses → View** or **Settings → Course tutors → Manage**, choose a course. Pausing preserves everything. Both actions below require confirmation:
@@ -52,7 +58,7 @@ The tutor judges **mastery** from 0 (unaware) to 5 (can teach and handle edge ca
 ## Privacy and recovery
 
 - Profiles, attempts and drafts are stored in Roam's server data, per signed-in person. The plugin does not keep a second transcript. The normal Roam transcript is still present. Keep the tutor private; Roam's ordinary administrator and sharing rules apply.
-- Your configured model provider can receive learning material, progress summaries and replies. Scheduled lessons use its tokens and may incur costs. Pidea limits tool calls in the dedicated main conversation to tutoring; use another conversation for general work.
+- Your configured model provider can receive learning material, progress summaries and replies. Scheduled lessons use its tokens and may incur costs. Pidea limits tool calls in a lesson tutor’s main conversation to tutoring; use another conversation for general work.
 - Already waiting? Open the existing question. An unanswered activity blocks new deliveries. After downtime, the runner considers only the current study date, never a backlog.
 - If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Settings → Course tutors → Manage → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
 - To uninstall, pause delivery first. Run `pi-roam plugin sources` then `pi-roam plugin remove <source>` using the listed source. Removing the plugin does not erase its data or your tutor transcript.

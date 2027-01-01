@@ -63,7 +63,7 @@ const preferences = obj({
 });
 
 // The session is implicit in Chord's principal. Callers cannot select a learner or a binding.
-export function tutorTools(isTutor: (conversation: ConversationId) => boolean) {
+export function tutorTools(isTutor: (conversation: ConversationId) => boolean, role: "builder" | "tutor") {
 	function tool<P extends object>(
 		verb: string,
 		description: string,
@@ -94,12 +94,25 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean) {
 			},
 		});
 	}
+	const contextTool = tool(
+		"context",
+		role === "builder"
+			? "Read the course goal sent from Pidea."
+			: "Read the assigned activity, settings, skill map, budget and review dates. Times in epoch milliseconds.",
+		obj({}),
+	);
+	if (role === "builder")
+		return [
+			contextTool,
+			tool(
+				"proposal",
+				"Save a curriculum draft for learner approval, not enrollment. Use 4–10 skills and a few concepts each.",
+				curriculum,
+				(course) => ({ kind: "proposal", course: { ...course, schemaVersion: 1, revision: 1 } }),
+			),
+		];
 	return [
-		tool(
-			"context",
-			"Read the current goal, assigned activity, settings, skill map, budget and review dates. Times in epoch milliseconds.",
-			obj({}),
-		),
+		contextTool,
 		tool(
 			"question",
 			"Save an opening or follow-up on the pending activity before asking it. Then ask it verbatim and wait.",
@@ -111,12 +124,6 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean) {
 			"Record the pending activity once and close it. Do not score a skip or a missing reply.",
 			attempt,
 			(attempt) => ({ kind: "assess", attempt }),
-		),
-		tool(
-			"proposal",
-			"Save a curriculum draft for learner approval, not enrollment. Use 4–10 skills and a few concepts each.",
-			curriculum,
-			(course) => ({ kind: "proposal", course: { ...course, schemaVersion: 1, revision: 1 } }),
 		),
 		tool(
 			"continue",

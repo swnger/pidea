@@ -150,8 +150,20 @@ export default defineFacet((host) => {
 		Tutor,
 		(_, __, { session }, scope) => {
 			const runtime = scope.registry(ServerRuntime);
-			const row = scope.liveQuery(scope.get(Store, {}).bindings.one, { session }, { first: 1 });
+			const store = scope.get(Store, {});
+			const row = scope.liveQuery(store.bindings.one, { session }, { first: 1 });
+			const owners = scope.derive([row], ([{ rows }]) => ({ people: rows.map((binding) => binding.person) }));
+			const profiles = scope.liveQuery(store.profiles.forTutor, owners, { first: 1 });
 			return {
+				// Roles come from the binding, never the editable session title.
+				builder: scope.derive([row, profiles], ([bindings, { rows }]) => {
+					const profile = rows[0];
+					return (
+						!!profile &&
+						profile.person === bindings.rows[0]?.person &&
+						tutors(profile as Learner).some((item) => item.session === session && item.course === "")
+					);
+				}),
 				learner: scope.derive([row], ([{ rows }]) => rows[0]?.person ?? null),
 				bound: scope.derive([row], ([{ rows }]) => rows.length === 1),
 				context: (ctx) =>

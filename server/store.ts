@@ -1,8 +1,10 @@
 import {
+	arr,
 	bool,
 	eq,
 	type FacetHost,
 	gt,
+	inArray,
 	int,
 	json,
 	method,
@@ -60,7 +62,7 @@ export const Store = pideaPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
-		profiles: queries(ProfileRow, { one: Who, upcoming: obj({}) }),
+		profiles: queries(ProfileRow, { one: Who, forTutor: obj({ people: arr(PersonId) }), upcoming: obj({}) }),
 		bindings: queries(obj(Binding), { one: obj({ session: SessionId }) }),
 		read: method(Who, union([ProfileRow, nul()])),
 		save: method(obj({ profile: ProfileRow, attempt: opt(obj(Attempt)), clearCourse: opt(str()) }), bool()),
@@ -79,6 +81,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				{ map: (row) => row },
 				{
 					one: ({ person }: { person: PersonId }) => query(Profiles).where((row) => eq(row.person, person)),
+					forTutor: ({ people }: { people: PersonId[] }) =>
+						query(Profiles).where((row) => inArray(row.person, people)),
 					upcoming: (_args: Record<never, never>) =>
 						query(Profiles)
 							.where((row) => gt(row.wakeAtMs, 0))

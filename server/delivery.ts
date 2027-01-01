@@ -20,9 +20,10 @@ const uncertain =
 	"Could not confirm delivery. Check the tutor conversation. If needed, skip the question or reconnect your tutor.";
 
 function instruction(learner: Learner, replacement: boolean) {
-	const task = learner.goal
-		? "Draft the requested course for preview."
-		: replacement && learner.state.pending?.question
+	if (learner.goal)
+		return "Pidea · The learner requested a course. Read the goal with pidea__context, research it using your normal Roam tools, and draft a course for preview. If the goal is no longer active, do nothing.";
+	const task =
+		replacement && learner.state.pending?.question
 			? "Resume by showing just the saved question."
 			: `For activity ${learner.state.pending?.id}, save and ask one kind opening question, then wait. If the activity is no longer current or a question is already saved, do nothing.`;
 	return `Pidea · Read the current Pidea context. ${task} Use only Pidea tools. Never grade an opening or continue automatically.`;

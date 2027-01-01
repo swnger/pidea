@@ -35,10 +35,10 @@ export const Profile = pideaPlugin.remote("profile", {
 	},
 });
 export const Tutor = pideaPlugin.remote("tutor", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
-	state: { bound: bool(), learner: union([PersonId, nul()]) },
+	state: { builder: bool(), bound: bool(), learner: union([PersonId, nul()]) },
 	methods: { context: method(undefined, str()), submit: method(obj({ action: str({ max: 100000 }) }), str()) },
 });

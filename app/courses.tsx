@@ -41,10 +41,11 @@ export function NewCourse(props: CoursePage & { today: () => void }) {
 					<section>
 						<h2>Build your own</h2>
 						<p>
-							Draft a course in a separate private conversation. Come back here to review it before enrolling.
+							The Course Builder can research files, websites and GitHub with your usual Roam tools. Include
+							paths or links, then review the draft before enrolling.
 						</p>
 						<Field.Root>
-							<Field.Label>Tell your tutor your goal</Field.Label>
+							<Field.Label>What would you like to learn?</Field.Label>
 							<TextArea
 								className={styles.goal}
 								placeholder="I’d like to understand how inflation affects everyday decisions."
@@ -61,10 +62,10 @@ export function NewCourse(props: CoursePage & { today: () => void }) {
 									disabled={!goal.trim()}
 									onClick={() => dispatch({ kind: "draft", goal: goal.trim() })}
 								>
-									Draft with tutor
+									Draft course
 								</Button>
 								<Button hierarchy="tertiary" onClick={open}>
-									Open drafting tutor
+									Open Course Builder
 								</Button>
 							</div>
 						) : (
@@ -118,6 +119,7 @@ export function NewCourse(props: CoursePage & { today: () => void }) {
 						>
 							Enroll in course
 						</Button>
+						{!choice && bound && <Button onClick={open}>Refine in Course Builder</Button>}
 						{!choice && (
 							<Button hierarchy="tertiary" onClick={() => dispatch({ kind: "discard" })}>
 								Discard draft

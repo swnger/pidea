@@ -198,8 +198,7 @@ export function change(learner: Learner, action: Action, now: number) {
 export function respond(learner: Learner, action: Reply, now: number, course: string) {
 	learner.state = rollDay(learner.state, now);
 	const previous = learner.state.pending;
-	if (!course && (action.kind !== "proposal" || !learner.goal))
-		throw invalid("args", "Use a course tutor for lessons.");
+	if (!course && action.kind !== "proposal") throw invalid("args", "Use a course tutor for lessons.");
 	if (course && (action.kind === "proposal" || learner.goal || (previous && previous.course !== course)))
 		throw invalid("args", "Finish the current activity in its own tutor first.");
 	switch (action.kind) {
@@ -227,6 +226,9 @@ export function respond(learner: Learner, action: Reply, now: number, course: st
 			}
 			break;
 		case "proposal":
+			// A chat-initiated revision has no delivery claim. Do not clear an
+			// unrelated course’s pending check-in when saving the revised draft.
+			if (!learner.goal) return;
 			learner.goal = "";
 			finishRequest(learner, "Your course draft is ready to preview.");
 			break;
