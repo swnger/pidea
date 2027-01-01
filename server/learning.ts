@@ -1,5 +1,5 @@
 import { invalid, type PersonId, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
-import { findDraft, startDraft } from "../engine/drafts.ts";
+import { editCourse, findDraft, startDraft } from "../engine/drafts.ts";
 import { applyLearnerAction, applyTutorAction, initial, nextRun, plan, today } from "../engine/index.ts";
 import { type PlanOptions, rollDay } from "../engine/plan.ts";
 import type { Action, Reply } from "../engine/types.ts";
@@ -87,6 +87,7 @@ export function resetCourse(learner: Learner, course: string, replacement: Sessi
 		);
 	} else {
 		state.courses = state.courses.filter((current) => current !== item);
+		state.drafts = state.drafts.filter((draft) => draft.editingCourseId !== course);
 		// Removing a course doesn't buy another block of study time today.
 		if (state.spent[course]) {
 			state.spent.removed_seconds = (state.spent.removed_seconds ?? 0) + state.spent[course];
@@ -167,6 +168,13 @@ export function change(learner: Learner, action: Action, now: number, created?: 
 			reschedule(learner, now);
 			break;
 		}
+		case "editCourse": {
+			if (!created) throw invalid("args", "Create a dedicated builder to edit this course.");
+			const id = uuidv7();
+			learner.state = editCourse(learner.state, action.course, id);
+			findDraft(learner.state, id).builder = created;
+			return;
+		}
 		case "openBuilder": {
 			const draft = findDraft(learner.state, action.draftId);
 			if (!created || draft.builder) throw invalid("args", "This draft needs exactly one private builder.");
@@ -191,6 +199,7 @@ export function change(learner: Learner, action: Action, now: number, created?: 
 			bind(learner, created, now, approved.id);
 			return;
 		}
+		case "applyChanges":
 		case "discard":
 			return;
 		case "start":

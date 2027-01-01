@@ -89,8 +89,8 @@ async function tutorCall(root: Root, session: SessionId, person: PersonId | unde
 		const binding = learner && bindingFor(learner, session);
 		if (!learner || !binding) throw forbidden("Not a Pidea tutor.");
 		if (binding.kind === "builder") {
-			const { id, goal, course } = binding.draft;
-			if (action === undefined) return JSON.stringify({ goal, course });
+			const { id, goal, course, editingCourseId } = binding.draft;
+			if (action === undefined) return JSON.stringify({ goal, course, editingCourseId });
 			if (submitted?.kind !== "proposal" || (submitted.draftId !== undefined && submitted.draftId !== id))
 				throw forbidden("A builder can only revise its own draft.");
 			const fingerprint = JSON.stringify(binding.draft);

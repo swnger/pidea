@@ -1,5 +1,5 @@
 import { validateCourse } from "./courses.ts";
-import { findDraft, saveProposal } from "./drafts.ts";
+import { applyChanges, findDraft, saveProposal } from "./drafts.ts";
 import { rollDay, today, validateOptions, validateSettings } from "./plan.ts";
 import { review } from "./review.ts";
 import type { Action, Assessment, Enrollment, State, TutorAction } from "./types.ts";
@@ -26,8 +26,14 @@ function replace(state: State, updated: Enrollment): State {
 export function applyLearnerAction(previous: State, action: Action, now: number): State {
 	const state = rollDay(previous, now);
 	switch (action.kind) {
+		case "editCourse":
+			enrolled(state, action.course);
+			return state;
+		case "applyChanges":
+			return applyChanges(state, action.draftId);
 		case "enrollDraft": {
 			const draft = findDraft(state, action.draftId);
+			check(!draft.editingCourseId, "Apply changes to your existing course instead.");
 			check(draft.course, "Wait until the draft is ready to preview.");
 			const enrolled = applyLearnerAction(
 				state,

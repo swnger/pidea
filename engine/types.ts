@@ -40,7 +40,13 @@ export type Activity = {
 	seconds: number;
 };
 export type Pending = Activity & { id: string; question: string; help: string };
-export type CourseDraft = { builder?: string; id: string; goal: string; course: Course | null };
+export type CourseDraft = {
+	editingCourseId?: string;
+	builder?: string;
+	id: string;
+	goal: string;
+	course: Course | null;
+};
 export type State = {
 	tutors?: { course: string; session: string }[];
 	settings: Settings;
@@ -53,6 +59,8 @@ export type State = {
 	extraSeconds?: number;
 };
 export type Action =
+	| { kind: "editCourse"; course: string }
+	| { kind: "applyChanges"; draftId: string }
 	| { kind: "enroll"; course: Course; target: number }
 	| { kind: "enrollDraft"; draftId: string; target: number }
 	| { kind: "settings"; settings: Settings }
