@@ -1,0 +1,75 @@
+export type Course = {
+	schemaVersion: 1;
+	id: string;
+	revision: number;
+	title: string;
+	goals: string[];
+	skills: {
+		id: string;
+		title: string;
+		branch?: string;
+		prerequisites: string[];
+		concepts: { id: string; objective: string; misconceptions?: string[] }[];
+	}[];
+};
+export type Settings = {
+	minutes: number;
+	time: string;
+	timeZone: string;
+	days: number[];
+	enabled: boolean;
+	retention: number;
+};
+export type Progress = { level: number | null; assessment: string; misconception: string; at: number };
+export type Review = { due: number; card: string; model: string };
+export type Enrollment = {
+	course: Course;
+	paused: boolean;
+	minutes: number;
+	target: number;
+	placement: number;
+	focus: string;
+	skills: Record<string, Progress>;
+	reviews: Record<string, Review>;
+};
+export type Activity = {
+	course: string;
+	skill: string;
+	concept: string;
+	kind: "placement" | "review" | "practice" | "new";
+	seconds: number;
+};
+export type Pending = Activity & { id: string; question: string; help: string };
+export type State = {
+	settings: Settings;
+	courses: Enrollment[];
+	draft: Course | null;
+	pending: Pending | null;
+	day: string;
+	spent: Record<string, number>;
+	stopped: boolean;
+	extraSeconds?: number;
+};
+export type Action =
+	| { kind: "enroll"; course: Course; target: number }
+	| { kind: "settings"; settings: Settings }
+	| { kind: "course"; course: string; paused: boolean; minutes: number; target: number; focus: string }
+	| { kind: "skip" | "stop" | "extend" | "discard" }
+	| { kind: "start"; course?: string; skill?: string; reviewOnly?: boolean }
+	| { kind: "draft"; goal: string };
+export type Assessment = {
+	id: string;
+	rating: "Again" | "Hard" | "Good" | "Easy" | "Ungraded";
+	level: number | null;
+	assessment: string;
+	misconception: string;
+	help: string;
+	placementDone: boolean;
+	focus: string;
+};
+export type TutorAction =
+	| { kind: "question"; id: string; question: string; help: string }
+	| { kind: "assess"; attempt: Assessment }
+	| { kind: "proposal"; course: Course }
+	| { kind: "skip" | "stop" | "extend" }
+	| { kind: "pause"; paused: boolean };

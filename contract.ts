@@ -1,0 +1,42 @@
+import {
+	bool,
+	int,
+	method,
+	nul,
+	obj,
+	PersonId,
+	Server,
+	SessionId,
+	str,
+	union,
+	unknown,
+} from "@earendil-works/pi-roam/v1";
+import { pideaPlugin } from "./plugin.ts";
+export const PideaApp = pideaPlugin.app("app");
+export const messages = pideaPlugin.messages({ en: { title: "Pidea" }, de: { title: "Pidea" } });
+
+// Identity comes from admission, never from a browser parameter or an agent's prompt.
+export const Profile = pideaPlugin.remote("profile", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ person: PersonId }),
+	state: {
+		snapshot: union([
+			nul(),
+			obj({ state: unknown(), status: str(), next: int(), session: union([SessionId, nul()]), revision: int() }),
+		]),
+	},
+	methods: {
+		bind: method(obj({ session: SessionId, revision: int() })),
+		change: method(obj({ action: str({ max: 100000 }), timeZone: str({ max: 100 }), revision: int() })),
+	},
+});
+export const Tutor = pideaPlugin.remote("tutor", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ session: SessionId }),
+	state: { bound: bool() },
+	methods: { context: method(undefined, str()), submit: method(obj({ action: str({ max: 100000 }) }), str()) },
+});

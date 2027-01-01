@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pidea",
+	"version": "0.1.0",
+	"title": "Pidea",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript", "pi.home"],
+	"description": "Learn a little. Remember more."
+}

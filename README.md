@@ -1,4 +1,4 @@
-# Scholar
+# Pidea
 
 A shareable Pi Roam plugin for short, proactive lessons on any subject. System Design is the first example, not built into the engine.
 
@@ -6,7 +6,7 @@ A shareable Pi Roam plugin for short, proactive lessons on any subject. System D
 
 ## First release
 
-- Ship a native Scholar Roam app in v1: Today, course setup, a compact skill map and scheduling controls. Open the dedicated tutor chat for lessons; show progress from that same state in the app.
+- Ship a native Pidea Roam app in v1: Today, course setup, a compact skill map and scheduling controls. Open the dedicated tutor chat for lessons; show progress from that same state in the app.
 - Configure a daily time, timezone, days and a five-minute default daily budget. Split the budget across active courses. Plan for one short exchange per available slot, prioritizing due reviews.
 - Scheduling is required at launch. First integration to verify: `pi-roam-scheduler` targeting a dedicated learner session. Send one opening question and wait. Never stack unanswered questions, replay a backlog or award credit for delivery. Support pause and resume.
 - Tutor: ask one question at a time, probe reasoning, offer a hint or a direct explanation when requested. Finish with concise feedback. Stop at the budget unless the learner asks to continue.

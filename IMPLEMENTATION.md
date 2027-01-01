@@ -1,10 +1,10 @@
-# Scholar — implementation brief for a fresh Pi Roam session
+# Pidea — implementation brief for a fresh Pi Roam session
 
-**Start here.** This is a self-contained handoff for building the first release. No prior chat or former tutor files are required. The repository is `/home/dev/workspace/scholar`, in the Scholar Roam project. At handoff it contains planning docs, not a working plugin. Check the current tree before starting. The former Hermes tutor and its course data were intentionally removed. Start fresh; do not restore them or introduce another agent service.
+**Start here.** This is a self-contained handoff for building the first release. No prior chat or former tutor files are required. The repository is `.`, in the Pidea Roam project. At handoff it contains planning docs, not a working plugin. Check the current tree before starting. The former Hermes tutor and its course data were intentionally removed. Start fresh; do not restore them or introduce another agent service.
 
 ## Product decisions
 
-Build an open-source, shareable **Pi Roam plugin**, not a prompt collection, a terminal application or a one-off personal automation. Working name: Scholar. Help a busy learner retain and apply knowledge through short conversations that arrive on their own. System Design is the first course, not a special case. A different learner should be able to study Spanish or economics without changing the engine.
+Build an open-source, shareable **Pi Roam plugin**, not a prompt collection, a terminal application or a one-off personal automation. Product name: Pidea. Help a busy learner retain and apply knowledge through short conversations that arrive on their own. System Design is the first course, not a special case. A different learner should be able to study Spanish or economics without changing the engine.
 
 Seb's priorities, in order of what must work together:
 
@@ -14,11 +14,11 @@ Seb's priorities, in order of what must work together:
 - **Long-term continuity.** Persistent progress, adaptive spaced review, and personalized questions survive restarts, chat compaction, session replacement and model changes.
 - **Reusable and private.** Share the plugin and curriculum, never personal progress by default. No required external database, new model provider or separate tutor daemon. Use the learner's configured Roam model. Local storage does not mean model inference is local.
 
-**A native Scholar app is part of v1.** The plugin ships the app, tutor tools and persistence together. The first scheduling experiment may be chat-only, but the release is not complete without the app. Keep the interface small rather than deferring it.
+**A native Pidea app is part of v1.** The plugin ships the app, tutor tools and persistence together. The first scheduling experiment may be chat-only, but the release is not complete without the app. Keep the interface small rather than deferring it.
 
 ## First user journey
 
-1. In Scholar, the learner says “Teach me system design for five minutes a day.” Choose a bundled course or draft a small course from a goal. Confirm the goal, desired level and proposed starting branch. Ask only for missing setup details. Make the delivery session explicit; it is **not** the development session.
+1. In Pidea, the learner says “Teach me system design for five minutes a day.” Choose a bundled course or draft a small course from a goal. Confirm the goal, desired level and proposed starting branch. Ask only for missing setup details. Make the delivery session explicit; it is **not** the development session.
 2. Show time, named time zone, active days, daily minutes and next run. Offer 08:00 local, five minutes total, daily with Sunday optional, target level 4, desired recall 90% as **suggestions**, not previously confirmed settings. Ask before enabling unattended runs. Do not assume the server's timezone is the learner's.
 3. Run a short diagnostic, possibly over multiple days. Show a compact skill map and propose a starting point. Let the learner override it.
 4. On an enabled day the tutor posts one relevant question, then waits. The learner answers when convenient, can ask for a hint or opt out, and gets concise feedback. The tutor records progress and ends on time.
@@ -34,7 +34,7 @@ Read `pi:apps`, `pi:page`, `pi:ui-extension-points` and relevant `pi:things` sec
 ### Home / Today
 
 ```text
-Scholar                                      + New course
+Pidea                                      + New course
 Today                                     5 min planned
 System Design · Replication                [Continue →]
 1 review due · 1 question waiting
@@ -63,7 +63,7 @@ Use Roam's native page components, theme and navigation where available. Priorit
 
 ## Teaching policy
 
-Use [Jane Street's original Socratic Tutor skill](https://github.com/janestreet/agent_skills/blob/HEAD/socratic-tutor/SKILL.md) as the pedagogical foundation. Read the [official repository](https://github.com/janestreet/agent_skills) and [MIT license](https://github.com/janestreet/agent_skills/blob/HEAD/LICENSE.md). If adapting or distributing its text, pin the revision and retain the upstream copyright and license in the distribution. Scholar's own license is not yet chosen. Keep tutor instructions scoped to tutoring; a normal one-off question should get a normal answer.
+Use [Jane Street's original Socratic Tutor skill](https://github.com/janestreet/agent_skills/blob/HEAD/socratic-tutor/SKILL.md) as the pedagogical foundation. Read the [official repository](https://github.com/janestreet/agent_skills) and [MIT license](https://github.com/janestreet/agent_skills/blob/HEAD/LICENSE.md). If adapting or distributing its text, pin the revision and retain the upstream copyright and license in the distribution. Pidea is MIT licensed. Keep tutor instructions scoped to tutoring; a normal one-off question should get a normal answer.
 
 ### Placement and progression
 
@@ -105,7 +105,7 @@ An appropriate model assessment might be: “Identified replica lag unaided; pro
 **Verify scheduling first**, before building a dashboard. At discovery no scheduler was installed. [pi-roam-scheduler](https://www.npmjs.com/package/pi-roam-scheduler) was the preferred candidate (0.1.3 when checked). Its published docs describe per-session schedules, chosen weekdays and timezone, queued prompts when busy, and one catch-up run after downtime. It requires the Roam server to run; an archived target fails and a sent prompt is not proof of lesson completion. Recheck the installed Roam version, package source, permissions, API, licensing and actual behavior. Do not assume browser push notifications. The promise is an opening question **in Roam**.
 
 - Explore the scheduler's `scheduler__schedule__make`, `read` and `change` tools in a test session. Verify actual names and whether integration is via agent setup or a supported plugin API. Don't depend on another plugin's private tables. Alternative: [@nothumanwork/pi-roam-scheduled-tasks](https://www.npmjs.com/package/@nothumanwork/pi-roam-scheduled-tasks) targeting an existing chat. Keep a narrow adapter so the provider can change. One working supported setup is enough; document the dependency. If blocked, surface the problem early; don't silently drop scheduling.
-- Use one daily trigger per learner for the first version. Keep its prompt short and scoped: “Run today's Scholar check-in for this learner. Consult saved state, respect pause and budget, ask at most one opening question and wait. Do not run unrelated tools.” Resolve identity and course from trusted context, not arbitrary IDs embedded in prompts. Test what a no-op actually looks like in chat. Avoid unnecessary model calls where the provider allows.
+- Use one daily trigger per learner for the first version. Keep its prompt short and scoped: “Run today's Pidea check-in for this learner. Consult saved state, respect pause and budget, ask at most one opening question and wait. Do not run unrelated tools.” Resolve identity and course from trusted context, not arbitrary IDs embedded in prompts. Test what a no-op actually looks like in chat. Avoid unnecessary model calls where the provider allows.
 - Persist plan state keyed by learner and local study date. Use atomic claims or equivalent and distinct stable attempt IDs. Two triggers, concurrent tabs, daylight-saving changes or a restart must not create two lessons or update FSRS twice. Distinguish planned, posted/awaiting reply, completed, skipped and failed. Test interruption between saving and posting; if delivery is uncertain, reconcile instead of blindly resending. Don't promise exactly-once delivery without provider support.
 - If a question is pending, resume it on reply; don't pile on another question tomorrow. A missed day isn't a failed review. On return make at most one current plan, cap overdue work and let the learner skip. A pause must stop proactive delivery, not erase progress. Surface schedule problems and next run in plain language.
 - Keep one **total** daily budget. With one course, all five minutes go there. With ten minutes and three courses, allow e.g. 5/3/2. If a slot is too small, rotate courses fairly rather than fragmenting every minute. Use due dates, prerequisites, learner priorities and last-practiced dates. Continue to a second course only interactively if budget remains. Test with a fake clock.
@@ -170,11 +170,11 @@ Save after meaningful turns, not only on lesson completion. Keep review and prog
 2. Prove a scheduled prompt reaches a dedicated test session, with consent for installation or live runs. Check timezone, restart behavior, pause, failure visibility and agent costs. Use a disposable schedule and clean it up. Do not enable a recurring personal lesson, install software globally or publish packages without approval.
 3. Keep the planner and FSRS adapter pure TypeScript with clock injection, separate from Roam glue. One repository and one plugin are enough. No need for a separately published engine or monorepo now.
 4. Give the tutor a small scoped tool surface: load context/plan, save pending question, record an attempt, finish or skip, show progress and manage preferences. These are responsibilities, not existing API names. Bundle the teaching policy so it survives a new session. Keep course data separate from trusted instructions.
-5. Build the native Scholar view described above against the same operations as the tutor. Verify the app → tutor chat → updated app loop. Document install, opening the app, setup, testing and uninstall for a second Roam installation.
+5. Build the native Pidea view described above against the same operations as the tutor. Verify the app → tutor chat → updated app loop. Document install, opening the app, setup, testing and uninstall for a second Roam installation.
 
 ### Definition of done for the first slice
 
-- [ ] Open Scholar through Roam's app UI, enroll in a course, set a five-minute budget and enable a test schedule. Open the waiting question from Today, answer in chat and verify the skill map and review state update. Pause from the app and confirm delivery stops. Check narrow and desktop layouts and unauthorized access.
+- [ ] Open Pidea through Roam's app UI, enroll in a course, set a five-minute budget and enable a test schedule. Open the waiting question from Today, answer in chat and verify the skill map and review state update. Pause from the app and confirm delivery stops. Check narrow and desktop layouts and unauthorized access.
 - [ ] A real scheduled test posts **one question** in Roam without a learner message. No second autonomous lesson arrives while it is unanswered.
 - [ ] Answer conversationally. The tutor probes or gives brief feedback, records its judgment, and updates one review item once. A skipped or unanswered prompt is not a failed review.
 - [ ] Restart, then resume in a fresh authorized chat without copying a state block. Advance a test clock to prove a due review uses the prior learning context. Verify the production scheduling path separately from simulated time.
