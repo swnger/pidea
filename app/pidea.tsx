@@ -3,22 +3,28 @@ import { ChatBubbleIcon, ErrorLine } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import { plan, today } from "../engine/plan.ts";
 import type { Enrollment } from "../engine/types.ts";
-import { CourseDetail, NewCourse } from "./courses.tsx";
+import { CourseDetail } from "./courses.tsx";
+import { DraftList, NewCourse } from "./new-course.tsx";
 import styles from "./pidea.module.css";
 import { Preferences } from "./settings.tsx";
 import { Delivery, type Props, tutorFor } from "./shared.tsx";
 
 const tabs = ["Today", "Courses", "Settings"] as const;
-type Page = (typeof tabs)[number] | "New course" | { id: string };
+type Page = (typeof tabs)[number] | "New course" | { id: string } | { draftId: string };
 type Navigate = (page: Page) => void;
 
 export function Pidea(props: Props) {
 	const { state, error, pending } = props;
 	const [page, navigate] = useState<Page>("Today");
 	const tab = page === "Today" || page === "Settings" ? page : "Courses";
-	const selected = typeof page === "object" ? state.courses.find(({ course }) => course.id === page.id) : undefined;
+	const draftId = typeof page === "object" && "draftId" in page ? page.draftId : undefined;
+	const selected =
+		typeof page === "object" && "id" in page ? state.courses.find(({ course }) => course.id === page.id) : undefined;
 	return (
-		<div className={styles.root} key={typeof page === "string" ? page : `course:${page.id}`}>
+		<div
+			className={styles.root}
+			key={typeof page === "string" ? page : "draftId" in page ? `draft:${page.draftId}` : `course:${page.id}`}
+		>
 			<div className={styles.sheet}>
 				<header className={styles.row}>
 					<div className={styles.brand}>
@@ -59,8 +65,13 @@ export function Pidea(props: Props) {
 						<Today {...props} navigate={navigate} />
 					) : page === "Settings" ? (
 						<Preferences {...props} key={JSON.stringify(state.settings)} />
-					) : page === "New course" ? (
-						<NewCourse {...props} today={() => navigate("Today")} back={() => navigate("Courses")} />
+					) : page === "New course" || draftId ? (
+						<NewCourse
+							draftId={draftId}
+							{...props}
+							today={() => navigate("Today")}
+							back={() => navigate("Courses")}
+						/>
 					) : selected ? (
 						<CourseDetail {...props} enrollment={selected} back={() => navigate("Courses")} />
 					) : (
@@ -146,12 +157,13 @@ function Library({ state, navigate }: Props & { navigate: Navigate }) {
 			<div className={styles.row}>
 				<h1>Courses</h1>
 				<Button hierarchy="primary" onClick={() => navigate("New course")}>
-					{state.draft ? "Preview draft" : "New course"}
+					New course
 				</Button>
 			</div>
-			{!state.courses.length && (
+			{!state.courses.length && !state.drafts.length && (
 				<p>Pick a subject you’re curious about, or ask your tutor to shape a course around your goal.</p>
 			)}
+			<DraftList drafts={state.drafts} preview={(draftId) => navigate({ draftId })} />
 			{[false, true].map((paused) => {
 				const courses = state.courses.filter((course) => course.paused === paused);
 				return (
@@ -273,10 +285,14 @@ function Today(props: Props & { navigate: Navigate }) {
 					)}
 				</div>
 			</div>
-			{state.draft && (
+			{state.drafts.length > 0 && (
 				<div className={styles.row}>
-					<strong>{state.draft.title} · Draft ready</strong>
-					<Button onClick={() => navigate("New course")}>Preview</Button>
+					<strong>
+						{state.drafts.length === 1
+							? (state.drafts[0].course?.title ?? "1 course draft")
+							: `${state.drafts.length} course drafts`}
+					</strong>
+					<Button onClick={() => navigate("Courses")}>View drafts</Button>
 				</div>
 			)}
 			{active.length > 0 && (

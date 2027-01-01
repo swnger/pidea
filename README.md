@@ -38,6 +38,8 @@ After setup, you can learn entirely in chat. Try “why this question?”, “hi
 
 **Courses → New course → Build your own** opens a private Global session. Give it your goal and any relevant URLs, repository names or absolute paths. For example: “Use the PostgreSQL documentation and my notes in `/path/to/notes` to plan a course on replication. Cite the references you used.” Review the proposed course or choose **Refine in Course Builder** before enrolling.
 
+**Courses → Drafts** lists each saved proposal with its title, first goal and a **Preview** button. Pending requests show the goal until the builder returns a proposal. **New course** is always available, even while the builder is working. Requests share the builder conversation and queue when it’s busy. Refining, discarding or enrolling affects only the selected entry. Discarding a draft doesn’t erase the conversation or interrupt a model turn already running.
+
 The builder inherits ordinary Roam session permissions, **not** a read-only sandbox. It can use the native terminal, files and other tools when enabled. Access to websites and repositories depends on the machine’s network, installed commands and credentials. Check those permissions before using private material. No dedicated search plugin or additional credentials are required by Pidea. Scheduled lessons never invoke the builder.
 
 ### Managing a course

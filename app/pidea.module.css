@@ -288,3 +288,14 @@
 .picker strong {
 	flex: 1 1 10rem;
 }
+.draftLabel {
+	display: inline-block;
+	margin-inline-start: 0.5rem;
+	vertical-align: middle;
+	border: var(--rule);
+	border-radius: 0.4rem;
+	padding: 0.0625rem 0.4rem;
+	font-size: 0.77rem;
+	font-weight: 550;
+	color: var(--semantic-color-text-link);
+}

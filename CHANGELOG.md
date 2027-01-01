@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The Course Builder uses ordinary Roam research tools. Multiple drafts can be started, previewed, refined and enrolled independently.
+
 Dedicated private sessions per course, tutor picker, confirmed restart and deletion, and improved mobile schedule controls.
 
 ## [0.1.0]

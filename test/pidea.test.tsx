@@ -225,3 +225,47 @@ it("routes course tutors independently and confirms resets without changing the 
 	assert.equal(actions.length, 1);
 	assert.deepEqual(page.errors, []);
 });
+
+it("shows named drafts on a phone and keeps New course available", async () => {
+	const page = await componentPage({ as: "owner" });
+	await page.setViewport({ phone: true, width: 360, height: 720 });
+	const state = initial("UTC");
+	state.drafts = bundled.map((course) => ({ id: course.id, goal: course.goals[0], course }));
+	const actions: Action[] = [];
+	page.render(
+		<Pidea
+			state={state}
+			status=""
+			next={null}
+			bound
+			pending={false}
+			error=""
+			dispatch={(action) => actions.push(action)}
+			bind={() => assert.fail()}
+			open={() => assert.fail()}
+		/>,
+	);
+	await page.loaded();
+	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
+	await click("Courses");
+	for (const draft of state.drafts) {
+		page.screen.getByText(draft.course!.title);
+		page.screen.getByText(draft.goal);
+	}
+	assert.equal(page.screen.getAllByText("Draft").length, 2);
+	const previews = () => page.screen.getAllByRole("button", { name: "Preview" });
+	assert.equal(previews().length, 2);
+	await page.user.click(previews()[1]);
+	await page.screen.findByRole("heading", { name: bundled[1].title });
+	await click("Enroll in course");
+	assert.deepEqual(actions, [{ kind: "enrollDraft", draftId: bundled[1].id, target: 4 }]);
+	await click("← Courses");
+	await page.user.click(previews()[0]);
+	await click("Discard draft");
+	await click("Confirm discard");
+	assert.deepEqual(actions.at(-1), { kind: "discard", draftId: bundled[0].id });
+	await click("New course");
+	await page.screen.findByRole("button", { name: "Draft course" });
+	assert.equal(previews().length, bundled.length);
+	assert.deepEqual(page.errors, []);
+});
