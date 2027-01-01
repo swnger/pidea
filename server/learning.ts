@@ -17,6 +17,7 @@ export function newLearner(person: PersonId, timeZone: string): Learner {
 		status: "",
 		lastDay: "",
 		request: "",
+		scheduled: false,
 		requestedAt: 0,
 	};
 }
@@ -24,6 +25,7 @@ export function newLearner(person: PersonId, timeZone: string): Learner {
 // A nonzero request is an outbox entry. Never send it twice on an ambiguous handoff.
 export function finishRequest(learner: Learner, status: string) {
 	learner.request = "";
+	learner.scheduled = false;
 	learner.requestedAt = 0;
 	learner.status = status;
 	learner.wake = learner.next;
@@ -45,6 +47,12 @@ export function bind(learner: Learner, session: SessionId, now: number) {
 	if (learner.state.pending || learner.goal) request(learner, now);
 }
 function reschedule(learner: Learner, now: number) {
+	// Invalidate queued, unanswered check-ins on a pause or edit. A question
+	// already asked stays available for an unhurried answer.
+	if (learner.scheduled && !learner.state.pending?.question) {
+		learner.state.pending = null;
+		finishRequest(learner, "");
+	}
 	const { settings } = learner.state;
 	if (settings.enabled && !(learner.session && learner.consent))
 		throw invalid("args", "Enable delivery in Pidea first.");
@@ -75,7 +83,10 @@ export function schedule(learner: Learner, now: number) {
 		Object.values(state.spent).some((seconds) => seconds > 0)
 	)
 		return;
-	if (assign(learner, now, {})) request(learner, now);
+	if (assign(learner, now, {})) {
+		request(learner, now);
+		learner.scheduled = true;
+	}
 }
 export function change(learner: Learner, action: Action, now: number) {
 	learner.state = act(learner.state, action, now);
@@ -120,6 +131,8 @@ export function respond(learner: Learner, action: Reply, now: number) {
 			assign(learner, now, { reviewOnly: action.reviewOnly });
 			return;
 		case "settings":
+			if (action.settings.enabled !== learner.state.settings.enabled)
+				throw invalid("args", "Change delivery with pause or resume.");
 			learner.state = act(learner.state, action, now);
 			reschedule(learner, now);
 			return;
@@ -141,7 +154,11 @@ export function respond(learner: Learner, action: Reply, now: number) {
 			reschedule(learner, now);
 			break;
 		case "question":
-			if (!learner.request) learner.status = "Question saved in Pidea.";
+			if (!learner.request) learner.status = "";
+			else {
+				learner.status = "Question saved. Checking delivery…";
+				learner.wake = Math.min(learner.wake, now + 15_000);
+			}
 			break;
 		case "proposal":
 			learner.goal = "";

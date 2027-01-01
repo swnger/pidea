@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { CheckIn } from "../contract.ts";
 import { pideaPlugin } from "../plugin.ts";
 import { assertTutor, type Root } from "./access.ts";
 import { finishRequest, schedule } from "./learning.ts";
@@ -36,10 +37,18 @@ export async function deliver(root: Root, learner: Learner, replacement = false)
 		const control = await root.get(SessionControl, { session });
 		const fresh = await (await root.get(Store, {})).read({ person }, root);
 		if (fresh?.request !== request || fresh.session !== session) return;
+		const label = learner.goal
+			? "Draft a course"
+			: replacement
+				? "Resume your lesson"
+				: learner.scheduled
+					? "Today’s check-in"
+					: "Start a lesson";
 		await control.send(
 			{
 				text: instruction(learner, replacement),
 				author: { kind: "plugin", plugin: pideaPlugin.name, name: "Pidea" },
+				entry: { kind: CheckIn.kind, data: { label } },
 				requestId: request,
 				whenBusy: "followUp",
 			},
@@ -52,8 +61,9 @@ export async function deliver(root: Root, learner: Learner, replacement = false)
 }
 async function settle(root: Root, learner: Learner, status: string) {
 	const store = await root.get(Store, {});
-	const latest = (await store.read({ person: learner.person }, root)) as Learner | null;
+	const latest = structuredClone(await store.read({ person: learner.person }, root)) as Learner | null;
 	if (latest?.request !== learner.request) return;
+	if (status === uncertain) latest.goal = "";
 	finishRequest(latest, status);
 	await store.save({ profile: latest }, root);
 }

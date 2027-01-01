@@ -27,7 +27,7 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node test/run.ts \"test/*.test.ts\"",
-		"test:page": "node test/run.ts --test-force-exit \"test/*.test.tsx\""
+		"test:page": "node test/run.ts --test-force-exit \"test/*.test.tsx\" \"test/*.page.ts\""
 	},
 	"chord": {
 		"external": [

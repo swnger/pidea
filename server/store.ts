@@ -34,6 +34,7 @@ const Columns = {
 	lastDay: str(),
 	consent: bool(),
 	request: str(),
+	scheduled: bool(),
 	requestedAt: int(),
 	state: unknown(),
 };

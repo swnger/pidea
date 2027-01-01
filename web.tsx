@@ -1,7 +1,8 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, MenuBookIcon, PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Pidea } from "./app/pidea.tsx";
-import { messages, PideaApp, Profile } from "./contract.ts";
+import { CheckIn, messages, PideaApp, Profile } from "./contract.ts";
 import { initial } from "./engine/plan.ts";
 import type { Action, State } from "./engine/types.ts";
 import { registerHomeTile, useTutorSession } from "./navigation.tsx";
@@ -10,6 +11,7 @@ export default defineFacet((_, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, { id: PideaApp, title: messages.message("title"), icon: MenuBookIcon, component: Learning });
 	registerHomeTile(self, PideaApp);
+	entryRenderer(self, CheckIn, ({ entry }) => <span>{entry.data.label}</span>);
 });
 
 export function Learning() {

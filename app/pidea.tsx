@@ -51,7 +51,7 @@ export function Pidea(props: Props) {
 				</header>
 				<div className={styles.notice} aria-live="polite">
 					{pending && "Saving…"}
-					<ErrorLine text={error} />
+					{error && <ErrorLine text={error} />}
 				</div>
 				<div inert={pending} className={styles.body}>
 					{page === "Today" ? (
@@ -239,7 +239,9 @@ function Today(props: Props & { navigate: Navigate }) {
 					<div className={styles.row}>
 						<h2>Today’s plan</h2>
 						<span>
-							About {Math.ceil(spentSeconds / 60)} of {dailyMinutes} min used
+							{spentSeconds
+								? `About ${Math.ceil(spentSeconds / 60)} of ${dailyMinutes} min used`
+								: `${dailyMinutes} min available`}
 						</span>
 					</div>
 					{activities.map((activity, index) => {

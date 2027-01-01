@@ -12,6 +12,7 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import { pideaPlugin } from "./plugin.ts";
+export const CheckIn = pideaPlugin.entry<{ label: string }>("check-in");
 export const PideaApp = pideaPlugin.app("app");
 export const messages = pideaPlugin.messages({ en: { title: "Pidea" }, de: { title: "Pidea" } });
 
