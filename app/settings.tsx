@@ -3,7 +3,7 @@ import { CheckIcon } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import { nextRun, validateSettings } from "../engine/plan.ts";
 import type { Enrollment, Settings } from "../engine/types.ts";
-import { CourseReset } from "./courses.tsx";
+import { CourseManagement } from "./courses.tsx";
 import styles from "./pidea.module.css";
 import { Delivery, Entry, localTime, type Props, tutorFor } from "./shared.tsx";
 
@@ -44,44 +44,38 @@ function Allocation({ item, dispatch }: { item: Enrollment; dispatch: Props["dis
 function Tutor(props: Props & { item: Enrollment }) {
 	const { course, paused } = props.item;
 	const { bound, bind, open } = tutorFor(props, course.id);
-	const [replace, setReplace] = useState(false);
+	const [expanded, setExpanded] = useState(false);
+	const controls = useId();
+	const canManage = bound || !!props.resetCourse;
 	return (
-		<fieldset className={styles.group} aria-label={course.title}>
+		<fieldset className={`${styles.group} ${styles.tutor}`} aria-label={course.title}>
 			<h3>
 				{course.title}
 				{paused ? " · Paused" : ""}
 			</h3>
-			{!bound ? (
-				<Button onClick={bind}>Create private tutor</Button>
-			) : replace ? (
-				<>
-					<p>
-						Move future lessons to a new private conversation? Your progress stays here. Your old tutor will no
-						longer receive lessons. Scheduled delivery will pause until you enable it again.
-					</p>
-					<div className={styles.actions}>
-						<Button
-							onClick={() => {
-								setReplace(false);
-								bind();
-							}}
-						>
-							Create replacement
-						</Button>
-						<Button hierarchy="tertiary" onClick={() => setReplace(false)}>
-							Cancel
-						</Button>
-					</div>
-				</>
-			) : (
-				<div className={styles.actions}>
+			<div className={styles.tutorButtons}>
+				{bound ? (
 					<Button onClick={open}>Open course tutor</Button>
-					<Button hierarchy="tertiary" onClick={() => setReplace(true)}>
-						Replace tutor…
+				) : (
+					<Button onClick={bind}>Create private tutor</Button>
+				)}
+				{canManage && (
+					<Button
+						hierarchy="secondary"
+						aria-label={`${expanded ? "Close" : "Manage"} ${course.title}`}
+						aria-expanded={expanded}
+						aria-controls={controls}
+						onClick={() => setExpanded(!expanded)}
+					>
+						{expanded ? "Close" : "Manage"}
 					</Button>
-				</div>
-			)}
-			{props.resetCourse && <CourseReset course={course} reset={props.resetCourse} />}
+				)}
+			</div>
+			<div id={controls} hidden={!expanded}>
+				{expanded && (
+					<CourseManagement course={course} reset={props.resetCourse} replace={bound ? bind : undefined} />
+				)}
+			</div>
 		</fieldset>
 	);
 }
@@ -119,7 +113,7 @@ export function Preferences(props: Props) {
 	return (
 		<>
 			<h1>Settings</h1>
-			<section>
+			<section className={styles.delivery}>
 				<h2>Delivery</h2>
 				<div className={styles.row}>
 					<Delivery {...props} />
@@ -177,9 +171,8 @@ export function Preferences(props: Props) {
 						: `Next available time: ${candidate} · ${draft.timeZone}`}
 				</div>
 				<p>
-					Scheduled lessons let your Roam model ask a question in a course’s private conversation without a message
-					from you. Roam must be running. Your model provider may charge for each lesson. We’ll wait if you already
-					have a question.
+					Your tutor sends one question at the scheduled time unless one is already waiting. Roam must be running.
+					Model charges may apply.
 				</p>
 				{!settings.enabled && !active.length && <p>Enroll in or resume a course to enable delivery.</p>}
 				<div className={styles.actions}>
@@ -208,10 +201,7 @@ export function Preferences(props: Props) {
 			{active.length > 0 && (
 				<section>
 					<h2>Course allocations</h2>
-					<p>
-						Enter minutes from 1 to 120, or 0 for automatic. We balance these shares within your total daily
-						budget.
-					</p>
+					<p>Split your daily time between courses. Enter 1–120 minutes or 0 for automatic.</p>
 					{active.map((item) => (
 						<Allocation key={`${item.course.id}:${item.minutes}`} item={item} dispatch={dispatch} />
 					))}

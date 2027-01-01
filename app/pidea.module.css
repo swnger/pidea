@@ -208,7 +208,62 @@
 	background: var(--semantic-color-background-canvas);
 	padding-block: 1rem;
 }
+.tutor {
+	width: 100%;
+	box-sizing: border-box;
+}
+.tutor + .tutor {
+	border-top: var(--rule);
+	padding-top: 1rem;
+}
+.tutorButtons,
+.management,
+.confirmation {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+.tutorButtons button {
+	min-width: 0;
+	white-space: normal;
+	height: auto;
+}
+.tutor .management,
+.tutor .confirmation {
+	margin-top: 0.75rem;
+}
 @container (max-width: 32rem) {
+	.delivery button,
+	.delivery input,
+	.allocation button,
+	.allocation input,
+	.tutorButtons button,
+	.management button,
+	.confirmation button {
+		min-height: 44px;
+	}
+	.delivery > .actions,
+	.management {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		width: 100%;
+	}
+	.tutorButtons {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.tutorButtons button[aria-expanded] {
+		min-width: 5.75rem;
+	}
+	.delivery > .actions button,
+	.tutorButtons button,
+	.management button {
+		width: 100%;
+	}
+	.allocation button {
+		min-width: 5.75rem;
+	}
+
 	.fields {
 		grid-template-columns: minmax(0, 1fr);
 	}

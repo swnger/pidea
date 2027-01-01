@@ -36,7 +36,7 @@ After setup, you can learn entirely in chat. Try “why this question?”, “hi
 
 ### Managing a course
 
-Under **Courses → View** or **Settings → Course tutors**, choose a course. Pausing preserves everything. Both actions below require confirmation:
+Under **Courses → View** or **Settings → Course tutors → Manage**, choose a course. Pausing preserves everything. Both actions below require confirmation:
 
 - **Restart course** clears placement, focus, progress, review history and attempts for that course. It creates a new private conversation and keeps the course, target, time allocation and pause setting.
 - **Delete course** removes the enrollment and its progress. You can enroll again from the catalog for a bundled course. Save a separate copy of a custom curriculum if you want to use it again.
@@ -54,7 +54,7 @@ The tutor judges **mastery** from 0 (unaware) to 5 (can teach and handle edge ca
 - Profiles, attempts and drafts are stored in Roam's server data, per signed-in person. The plugin does not keep a second transcript. The normal Roam transcript is still present. Keep the tutor private; Roam's ordinary administrator and sharing rules apply.
 - Your configured model provider can receive learning material, progress summaries and replies. Scheduled lessons use its tokens and may incur costs. Pidea limits tool calls in the dedicated main conversation to tutoring; use another conversation for general work.
 - Already waiting? Open the existing question. An unanswered activity blocks new deliveries. After downtime, the runner considers only the current study date, never a backlog.
-- If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Settings → Course tutors → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
+- If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Settings → Course tutors → Manage → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
 - To uninstall, pause delivery first. Run `pi-roam plugin sources` then `pi-roam plugin remove <source>` using the listed source. Removing the plugin does not erase its data or your tutor transcript.
 
 ## Development and verification

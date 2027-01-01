@@ -311,48 +311,75 @@ export function CourseDetail(props: CoursePage & { enrollment: Enrollment }) {
 			{props.resetCourse && (
 				<section>
 					<h2>Manage course</h2>
-					<CourseReset course={course} reset={props.resetCourse} />
+					<CourseManagement course={course} reset={props.resetCourse} />
 				</section>
 			)}
 		</>
 	);
 }
 
-export function CourseReset({ course, reset }: { course: Course; reset: NonNullable<Props["resetCourse"]> }) {
-	const [kind, confirm] = useState<"restart" | "delete" | null>(null);
+export function CourseManagement({
+	course,
+	reset,
+	replace,
+}: {
+	course: Course;
+	reset?: Props["resetCourse"];
+	replace?: () => void;
+}) {
+	const [kind, confirm] = useState<"restart" | "delete" | "replace" | null>(null);
 	if (!kind)
 		return (
-			<div className={styles.actions}>
-				<Button hierarchy="tertiary" onClick={() => confirm("restart")}>
-					Restart course…
-				</Button>
-				<Button hierarchy="tertiary" onClick={() => confirm("delete")}>
-					Delete course…
-				</Button>
+			<div className={styles.management}>
+				{replace && (
+					<Button hierarchy="secondary" onClick={() => confirm("replace")}>
+						Replace tutor…
+					</Button>
+				)}
+				{reset && (
+					<>
+						<Button hierarchy="secondary" onClick={() => confirm("restart")}>
+							Restart course…
+						</Button>
+						<Button hierarchy="secondary" onClick={() => confirm("delete")}>
+							Delete course…
+						</Button>
+					</>
+				)}
 			</div>
 		);
-	const restart = kind === "restart";
+	const title = { replace: "Replace tutor for", restart: "Restart", delete: "Delete" }[kind];
 	return (
-		<div>
+		<div className={styles.confirmation}>
 			<strong>
-				{restart ? "Restart" : "Delete"} {course.title}?
+				{title} {course.title}?
 			</strong>
-			<p>
-				This archives the previous tutor conversation and permanently clears this course’s attempts and progress.{" "}
-				{restart
-					? "You’ll get a new tutor and keep your learning goal, allocation and pause setting."
-					: "This removes the course from your library."}{" "}
-				Time spent today still counts. Deleting the last course tutor turns off scheduled lessons.
-			</p>
+			{kind === "replace" ? (
+				<p>
+					You’ll get a fresh conversation and keep your progress. Scheduled lessons will pause until you enable
+					them again.
+				</p>
+			) : (
+				<p>
+					This archives the previous tutor conversation and permanently clears this course’s attempts and progress.{" "}
+					{kind === "restart"
+						? "You’ll get a new tutor and keep your learning goal, allocation and pause setting."
+						: "This removes the course from your library. Deleting the last course tutor turns off scheduled lessons."}{" "}
+					Time spent today still counts.
+				</p>
+			)}
 			<div className={styles.actions}>
-				<Button onClick={() => confirm(null)}>Cancel</Button>
+				<Button hierarchy="secondary" onClick={() => confirm(null)}>
+					Cancel
+				</Button>
 				<Button
 					onClick={() => {
 						confirm(null);
-						reset(course.id, kind);
+						if (kind === "replace") replace?.();
+						else reset?.(course.id, kind);
 					}}
 				>
-					Confirm {kind}
+					{kind === "replace" ? "Create replacement" : `Confirm ${kind}`}
 				</Button>
 			</div>
 		</div>
