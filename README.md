@@ -26,13 +26,24 @@ Review the proposed source before accepting. If Roam asks for a restart, arrange
 
 1. Open **Pidea** from Home or **Switch app** in the command palette. Your default app stays unchanged.
 2. **Choose a course** → preview System Design or Everyday Spanish → choose a target → **Enroll in course**. For a different subject, create a private tutor, enter a goal under **Build your own**, and review the proposed course before enrolling.
-3. On **Today**, create **Pidea · Tutor**. It is a new private session, not the conversation where you developed or installed Pidea. If no model is configured, open the tutor from Settings and select one.
+3. Create a private tutor from enrollment or Today. Each course has its own **Pidea · <course title>** session, separate from the course builder. **Open tutor** goes straight to the conversation for one course or lets you choose between courses. If no model is configured, select one in the session.
 4. **Start placement**. Answer one question at a time. Placement can span days; untested skills remain unassessed. Choose your own focus in the course's skill map.
 5. In **Settings**, confirm your time zone, time, study days, daily minutes and recall target. Scheduling is **off** until you select **Enable scheduled lessons**. Roam must be running to deliver a question; the browser can be closed. This is delivery in Roam, not a push notification.
 
 Five minutes is the suggested **total** per day. Allocations are relative shares of that time; `0` is automatic. Small budgets rotate across courses. Estimates count activities, not time spent waiting for a reply. Only the opening is proactive. Ask to keep going if you want more.
 
 After setup, you can learn entirely in chat. Try “why this question?”, “hint”, “just tell me”, “review only”, “show my progress”, “pause delivery” or “resume”. A course pause, stopping today and pausing all scheduled lessons are different controls.
+
+### Managing a course
+
+Under **Courses → View** or **Settings → Course tutors**, choose a course. Pausing preserves everything. Both actions below require confirmation:
+
+- **Restart course** clears placement, focus, progress, review history and attempts for that course. It creates a new private conversation and keeps the course, target, time allocation and pause setting.
+- **Delete course** removes the enrollment and its progress. You can enroll again from the catalog for a bundled course. Save a separate copy of a custom curriculum if you want to use it again.
+
+Both disconnect the old tutor and request that Roam archive its chat. Archiving is reversible in Roam, **not** a permanent transcript deletion. Restoring a chat does not restore Pidea progress or reconnect the tutor. If archiving fails, the app reports it; archive the disconnected session manually. Time already spent still counts today. Removing the last course tutor switches scheduling off.
+
+Upgrading from a shared tutor? A single existing enrollment keeps its private tutor; multiple existing enrollments need individual tutors. The old shared transcript is not copied into new lessons. Only one question is pending across all courses at a time.
 
 ### Understanding progress
 
@@ -43,7 +54,7 @@ The tutor judges **mastery** from 0 (unaware) to 5 (can teach and handle edge ca
 - Profiles, attempts and drafts are stored in Roam's server data, per signed-in person. The plugin does not keep a second transcript. The normal Roam transcript is still present. Keep the tutor private; Roam's ordinary administrator and sharing rules apply.
 - Your configured model provider can receive learning material, progress summaries and replies. Scheduled lessons use its tokens and may incur costs. Pidea limits tool calls in the dedicated main conversation to tutoring; use another conversation for general work.
 - Already waiting? Open the existing question. An unanswered activity blocks new deliveries. After downtime, the runner considers only the current study date, never a backlog.
-- If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Settings → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
+- If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Settings → Course tutors → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
 - To uninstall, pause delivery first. Run `pi-roam plugin sources` then `pi-roam plugin remove <source>` using the listed source. Removing the plugin does not erase its data or your tutor transcript.
 
 ## Development and verification
