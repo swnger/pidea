@@ -10,14 +10,14 @@ type CoursePage = Props & { back: () => void };
 function CourseEntry({
 	title,
 	goal,
-	draft = false,
+	openBuilder,
 	disabled = false,
 	preview,
 	waiting = false,
 }: {
 	title: string;
 	goal: string;
-	draft?: boolean;
+	openBuilder?: () => void;
 	disabled?: boolean;
 	preview: () => void;
 	waiting?: boolean;
@@ -26,17 +26,28 @@ function CourseEntry({
 		<div className={styles.row}>
 			<div>
 				<strong>{title}</strong>
-				{draft && <span className={styles.draftLabel}>Draft</span>}
+				{openBuilder && <span className={styles.draftLabel}>Draft</span>}
 				<p>{goal}</p>
 			</div>
-			<Button disabled={disabled} onClick={preview}>
-				{disabled ? "Enrolled" : waiting ? "View" : "Preview"}
-			</Button>
+			<div className={styles.rowActions}>
+				{openBuilder && <Button onClick={openBuilder}>Open builder</Button>}
+				<Button hierarchy={openBuilder ? "tertiary" : "secondary"} disabled={disabled} onClick={preview}>
+					{disabled ? "Enrolled" : waiting ? "View" : "Preview"}
+				</Button>
+			</div>
 		</div>
 	);
 }
 
-export function DraftList({ drafts, preview }: { drafts: CourseDraft[]; preview: (id: string) => void }) {
+export function DraftList({
+	drafts,
+	preview,
+	dispatch,
+}: {
+	dispatch: Props["dispatch"];
+	drafts: CourseDraft[];
+	preview: (id: string) => void;
+}) {
 	if (!drafts.length) return null;
 	return (
 		<section>
@@ -44,7 +55,7 @@ export function DraftList({ drafts, preview }: { drafts: CourseDraft[]; preview:
 			{drafts.map(({ id, course, goal }) => (
 				<CourseEntry
 					key={id}
-					draft
+					openBuilder={() => dispatch({ kind: "openBuilder", draftId: id })}
 					title={course?.title ?? (goal.length > 100 ? `${goal.slice(0, 100)}…` : goal)}
 					goal={course?.goals[0] ?? "Awaiting a proposal in Course Builder"}
 					waiting={!course}
@@ -62,9 +73,11 @@ function DraftActions({ draft, dispatch, back }: Pick<Props, "dispatch"> & { dra
 	if (discarding)
 		return (
 			<section>
-				<strong>Discard this draft?</strong>
+				<strong>{draft.editingCourseId ? "Discard these changes?" : "Discard this draft?"}</strong>
 				<p>
-					This removes only this draft from your library.
+					{draft.editingCourseId
+						? "Your course and progress will stay the same."
+						: "This removes only this draft from your library."}
 					{draft.builder && " Its builder conversation will be archived."}
 				</p>
 				<div className={styles.actions}>
@@ -102,22 +115,56 @@ function DraftActions({ draft, dispatch, back }: Pick<Props, "dispatch"> & { dra
 					</>
 				) : (
 					<>
-						{draft.course ? (
-							<Button onClick={() => setRefining(true)}>Refine in Course Builder</Button>
-						) : (
-							<Button onClick={() => dispatch({ kind: "draft", draftId: draft.id, goal: draft.goal })}>
-								Retry request
-							</Button>
-						)}
+						{!draft.editingCourseId &&
+							(draft.course ? (
+								<Button onClick={() => setRefining(true)}>Refine in Course Builder</Button>
+							) : (
+								<Button onClick={() => dispatch({ kind: "draft", draftId: draft.id, goal: draft.goal })}>
+									Retry request
+								</Button>
+							))}
 						<Button onClick={() => dispatch({ kind: "openBuilder", draftId: draft.id })}>
-							Open Course Builder
+							{draft.editingCourseId ? "Open builder" : "Open Course Builder"}
 						</Button>
 					</>
 				)}
 				<Button hierarchy="tertiary" onClick={() => setDiscarding(true)}>
-					Discard draft
+					{draft.editingCourseId ? "Discard changes" : "Discard draft"}
 				</Button>
 			</div>
+		</section>
+	);
+}
+
+function ChangeSummary({
+	current,
+	proposed,
+	blocked,
+	apply,
+}: {
+	current: Course;
+	proposed: Course;
+	blocked: boolean;
+	apply: () => void;
+}) {
+	const before = new Set(current.skills.map((skill) => skill.id));
+	const after = new Set(proposed.skills.map((skill) => skill.id));
+	return (
+		<section>
+			<h2>Changes to {current.title}</h2>
+			<strong>
+				Skills: {[...after].filter((id) => !before.has(id)).length} added ·{" "}
+				{[...before].filter((id) => !after.has(id)).length} removed
+			</strong>
+			<p>
+				Progress and reviews carry over for skills and concepts with the same IDs. New IDs start fresh. Removed IDs
+				lose their progress.
+			</p>
+			<p>Applying changes keeps your tutor and archives the builder chat.</p>
+			{blocked && <p>Finish or skip the current question in Today before applying changes.</p>}
+			<Button hierarchy="primary" disabled={blocked} onClick={apply}>
+				Apply changes
+			</Button>
 		</section>
 	);
 }
@@ -130,6 +177,8 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 	const [goal, editGoal] = useState("");
 	const [target, setTarget] = useState(4);
 	const draft = state.drafts.find((item) => item.id === draftId);
+	const editing = draft?.editingCourseId;
+	const current = state.courses.find((item) => item.course.id === editing)?.course;
 	const enrolled = (course: Course) => state.courses.some((item) => item.course.id === course.id);
 	const course = choice ?? draft?.course;
 	return (
@@ -145,7 +194,7 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 						: back
 				}
 			>
-				← {choice ? "New course" : "Courses"}
+				← {editing ? "Course details" : choice ? "New course" : "Courses"}
 			</Button>
 			{enrolling && enrolled(enrolling) ? (
 				<>
@@ -165,18 +214,35 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 			) : course ? (
 				<>
 					<div className={styles.eyebrow}>
-						{draft ? "Draft" : "Course preview"} · {course.skills.length} skills
+						{editing ? "Unpublished changes" : draft ? "Draft" : "Course preview"} · {course.skills.length} skills
 					</div>
 					<h1>{course.title}</h1>
 					{course.goals.map((goal) => (
 						<p key={goal}>{goal}</p>
 					))}
+					{editing && current && draft && (
+						<ChangeSummary
+							current={current}
+							proposed={course}
+							blocked={state.pending?.course === editing}
+							apply={() => {
+								dispatch({ kind: "applyChanges", draftId: draft.id });
+								back();
+							}}
+						/>
+					)}
 					<section>
-						<h2>Where you’ll start</h2>
-						<p>
-							{course.skills[0]?.branch ?? course.skills[0]?.title} · A short placement will help us choose your
-							first focus.
-						</p>
+						{editing ? (
+							<h2>Proposed skill map</h2>
+						) : (
+							<>
+								<h2>Where you’ll start</h2>
+								<p>
+									{course.skills[0]?.branch ?? course.skills[0]?.title} · A short placement will help us choose
+									your first focus.
+								</p>
+							</>
+						)}
 						{course.skills.map((skill) => (
 							<div key={skill.id}>
 								<strong>{skill.title}</strong>
@@ -186,27 +252,32 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 							</div>
 						))}
 					</section>
-					{draft && (
-						<p>
-							Enrolling creates a new private tutor.{draft.builder && " This draft’s builder will be archived."}
-						</p>
+					{!editing && (
+						<>
+							{draft && (
+								<p>
+									Enrolling creates a new private tutor.
+									{draft.builder && " This draft’s builder will be archived."}
+								</p>
+							)}
+							<Target value={target} change={setTarget} />
+							<div className={styles.actions}>
+								<Button
+									hierarchy="primary"
+									onClick={() => {
+										setEnrolling(course);
+										dispatch(
+											draft
+												? { kind: "enrollDraft", draftId: draft.id, target }
+												: { kind: "enroll", course, target },
+										);
+									}}
+								>
+									Enroll in course
+								</Button>
+							</div>
+						</>
 					)}
-					<Target value={target} change={setTarget} />
-					<div className={styles.actions}>
-						<Button
-							hierarchy="primary"
-							onClick={() => {
-								setEnrolling(course);
-								dispatch(
-									draft
-										? { kind: "enrollDraft", draftId: draft.id, target }
-										: { kind: "enroll", course, target },
-								);
-							}}
-						>
-							Enroll in course
-						</Button>
-					</div>
 				</>
 			) : draft ? (
 				<>

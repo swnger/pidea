@@ -18,6 +18,7 @@ export function Pidea(props: Props) {
 	const [page, navigate] = useState<Page>("Today");
 	const tab = page === "Today" || page === "Settings" ? page : "Courses";
 	const draftId = typeof page === "object" && "draftId" in page ? page.draftId : undefined;
+	const editing = state.drafts.find((draft) => draft.id === draftId)?.editingCourseId;
 	const selected =
 		typeof page === "object" && "id" in page ? state.courses.find(({ course }) => course.id === page.id) : undefined;
 	return (
@@ -54,7 +55,7 @@ export function Pidea(props: Props) {
 							</Button>
 						))}
 					</nav>
-					<TutorPicker {...props} />
+					<ChatPicker {...props} />
 				</header>
 				<div className={styles.notice} aria-live="polite">
 					{pending && "Saving…"}
@@ -70,10 +71,15 @@ export function Pidea(props: Props) {
 							draftId={draftId}
 							{...props}
 							today={() => navigate("Today")}
-							back={() => navigate("Courses")}
+							back={() => navigate(editing ? { id: editing } : "Courses")}
 						/>
 					) : selected ? (
-						<CourseDetail {...props} enrollment={selected} back={() => navigate("Courses")} />
+						<CourseDetail
+							{...props}
+							enrollment={selected}
+							preview={(draftId) => navigate({ draftId })}
+							back={() => navigate("Courses")}
+						/>
 					) : (
 						<Library {...props} navigate={navigate} />
 					)}
@@ -83,11 +89,27 @@ export function Pidea(props: Props) {
 	);
 }
 
-function TutorPicker(props: Props) {
-	const { courses } = props.state;
+function ChatPicker(props: Props) {
+	const { courses, drafts } = props.state;
 	const [expanded, setExpanded] = useState(false);
-	const single = courses.length < 2 ? tutorFor(props, courses[0]?.course.id ?? "") : null;
-	if (single && !single.bound) return null;
+	const tutors = courses.flatMap(({ course, paused }) => {
+		const tutor = tutorFor(props, course.id);
+		return tutor.bound
+			? [{ id: course.id, title: course.title + (paused ? " · Paused" : ""), open: tutor.open }]
+			: [];
+	});
+	const builders = drafts
+		.filter((d) => d.builder)
+		.map(({ id, course, goal, editingCourseId }) => ({
+			id,
+			title: editingCourseId
+				? `${courses.find((item) => item.course.id === editingCourseId)?.course.title ?? course?.title} · Editing`
+				: (course?.title ?? goal.slice(0, 100)),
+			open: () => props.dispatch({ kind: "openBuilder", draftId: id }),
+		}));
+	const chats = [...tutors, ...builders];
+	if (!chats.length) return null;
+	const single = chats.length === 1 ? chats[0] : null;
 	return (
 		<>
 			<Button
@@ -96,62 +118,72 @@ function TutorPicker(props: Props) {
 				aria-expanded={single ? undefined : expanded}
 				onClick={single ? single.open : () => setExpanded(!expanded)}
 			>
-				<ChatBubbleIcon aria-hidden="true" />
-				Open tutor
+				<ChatBubbleIcon aria-hidden="true" /> Chats
 			</Button>
 			{!single && expanded && (
-				<fieldset className={`${styles.group} ${styles.picker}`} aria-label="Course tutors">
-					{courses.map(({ course }) => {
-						const tutor = tutorFor(props, course.id);
-						const label = tutor.bound ? "Open" : "Create private tutor";
-						return (
-							<div key={course.id} className={styles.row}>
-								<strong>{course.title}</strong>
-								<Button
-									disabled={props.pending}
-									aria-label={`${label} · ${course.title}`}
-									onClick={() => {
-										setExpanded(false);
-										if (tutor.bound) tutor.open();
-										else tutor.bind();
-									}}
-								>
-									{label}
-								</Button>
-							</div>
-						);
-					})}
-				</fieldset>
+				<div className={styles.picker}>
+					{Object.entries({ Tutors: tutors, Builders: builders }).map(
+						([label, items]) =>
+							items.length > 0 && (
+								<fieldset key={label} className={styles.group}>
+									<legend>{label}</legend>
+									{items.map(({ id, title, open }) => (
+										<div className={styles.row} key={id}>
+											<strong>{title}</strong>
+											<Button
+												disabled={props.pending}
+												aria-label={`Open ${label === "Tutors" ? "tutor" : "builder"} · ${title}`}
+												onClick={() => {
+													setExpanded(false);
+													open();
+												}}
+											>
+												Open
+											</Button>
+										</div>
+									))}
+								</fieldset>
+							),
+					)}
+				</div>
 			)}
 		</>
 	);
 }
 
-function CourseList({ courses, navigate }: { courses: Enrollment[]; navigate: Navigate }) {
+function CourseList(props: Props & { courses: Enrollment[]; navigate: Navigate; today?: boolean }) {
+	const { courses, navigate, today } = props;
 	return courses.map(({ course, placement, target, skills, minutes }) => {
+		const tutor = tutorFor(props, course.id);
+		const editing = props.state.drafts.some((d) => d.editingCourseId === course.id);
 		const atGoal = course.skills.filter(({ id }) => (skills[id]?.level ?? -1) >= target).length;
 		return (
 			<div key={course.id} className={styles.row}>
 				<div>
 					<strong>{course.title}</strong>
+					{editing && <span className={styles.draftLabel}>Unpublished changes</span>}
 					<p>
 						{placement >= 0 ? "Placement in progress" : `${atGoal} of ${course.skills.length} skills at goal`} ·{" "}
 						{minutes ? `${minutes} min` : "Auto allocation"}
 					</p>
 				</div>
-				<Button
-					hierarchy="tertiary"
-					aria-label={`View ${course.title}`}
-					onClick={() => navigate({ id: course.id })}
-				>
-					View →
-				</Button>
+				<div className={styles.rowActions}>
+					{tutor.bound && <Button onClick={tutor.open}>Open tutor</Button>}
+					<Button
+						hierarchy="tertiary"
+						aria-label={today ? `View ${course.title}` : `Details · ${course.title}`}
+						onClick={() => navigate({ id: course.id })}
+					>
+						{today ? "View →" : "Details"}
+					</Button>
+				</div>
 			</div>
 		);
 	});
 }
 
-function Library({ state, navigate }: Props & { navigate: Navigate }) {
+function Library(props: Props & { navigate: Navigate }) {
+	const { state, navigate } = props;
 	return (
 		<>
 			<div className={styles.row}>
@@ -163,14 +195,18 @@ function Library({ state, navigate }: Props & { navigate: Navigate }) {
 			{!state.courses.length && !state.drafts.length && (
 				<p>Pick a subject you’re curious about, or ask your tutor to shape a course around your goal.</p>
 			)}
-			<DraftList drafts={state.drafts} preview={(draftId) => navigate({ draftId })} />
+			<DraftList
+				dispatch={props.dispatch}
+				drafts={state.drafts.filter((d) => !d.editingCourseId)}
+				preview={(draftId) => navigate({ draftId })}
+			/>
 			{[false, true].map((paused) => {
 				const courses = state.courses.filter((course) => course.paused === paused);
 				return (
 					courses.length > 0 && (
 						<section key={String(paused)}>
 							<h2>{paused ? "Paused" : "Active"}</h2>
-							<CourseList courses={courses} navigate={navigate} />
+							<CourseList {...props} courses={courses} />
 						</section>
 					)
 				);
@@ -192,6 +228,7 @@ function useNowMs() {
 function Today(props: Props & { navigate: Navigate }) {
 	const { state, navigate, bound, bind, open, dispatch } = props;
 	const { settings, courses, pending } = state;
+	const drafts = state.drafts.filter((d) => !d.editingCourseId);
 	const now = useNowMs();
 	const active = courses.filter((course) => !course.paused);
 	const currentDay = state.day === today(settings, now);
@@ -285,12 +322,12 @@ function Today(props: Props & { navigate: Navigate }) {
 					)}
 				</div>
 			</div>
-			{state.drafts.length > 0 && (
+			{drafts.length > 0 && (
 				<div className={styles.row}>
 					<strong>
-						{state.drafts.length === 1
-							? (state.drafts[0].course?.title ?? "1 course draft")
-							: `${state.drafts.length} course drafts`}
+						{drafts.length === 1
+							? (drafts[0].course?.title ?? "1 course draft")
+							: `${drafts.length} course drafts`}
 					</strong>
 					<Button onClick={() => navigate("Courses")}>View drafts</Button>
 				</div>
@@ -329,7 +366,7 @@ function Today(props: Props & { navigate: Navigate }) {
 			{active.length > 0 && (
 				<section>
 					<h2>Active courses</h2>
-					<CourseList courses={active} navigate={navigate} />
+					<CourseList {...props} today courses={active} />
 				</section>
 			)}
 			<section>

@@ -5,7 +5,7 @@ import type { Course, Enrollment } from "../engine/types.ts";
 import styles from "./pidea.module.css";
 import { Entry, localTime, type Props, Target, tutorFor } from "./shared.tsx";
 
-type CoursePage = Props & { back: () => void };
+type CoursePage = Props & { preview: (id: string) => void; back: () => void };
 
 const levels = [
 	"Unaware",
@@ -51,6 +51,7 @@ export function CourseDetail(props: CoursePage & { enrollment: Enrollment }) {
 	const { enrollment, back, state, dispatch } = props;
 	const { bound, bind, open } = tutorFor(props, enrollment.course.id);
 	const { course, paused, target, minutes, placement, skills, reviews, focus } = enrollment;
+	const draft = state.drafts.find((d) => d.editingCourseId === course.id);
 	const hasTime = !paused && plan(state, Date.now(), { course: course.id }).length > 0;
 	const selected = course.skills.find((skill) => skill.id === focus);
 	const branches = Map.groupBy(course.skills, (skill) => skill.branch ?? "");
@@ -96,14 +97,27 @@ export function CourseDetail(props: CoursePage & { enrollment: Enrollment }) {
 										{placement >= 0 ? "Continue placement" : "Continue learning"}
 									</Button>
 								))}
-							<Button onClick={open}>Open course tutor</Button>
+							<Button onClick={open}>Open tutor</Button>
 						</>
 					)}
 					<Button hierarchy={paused ? "primary" : "tertiary"} onClick={() => change({ paused: !paused })}>
 						{paused ? "Resume course" : "Pause course"}
 					</Button>
+					{!draft && (
+						<Button onClick={() => dispatch({ kind: "editCourse", course: course.id })}>Edit course</Button>
+					)}
 				</div>
 			</div>
+			{draft && (
+				<section>
+					<h2>Unpublished changes</h2>
+					<p>Tell the builder what to change. Lessons use the current course until you apply changes.</p>
+					<div className={styles.actions}>
+						<Button onClick={() => dispatch({ kind: "openBuilder", draftId: draft.id })}>Open builder</Button>
+						<Button onClick={() => props.preview(draft.id)}>Preview changes</Button>
+					</div>
+				</section>
+			)}
 			<section>
 				<h2>Skill map</h2>
 				<p>
@@ -185,17 +199,17 @@ export function CourseDetail(props: CoursePage & { enrollment: Enrollment }) {
 				</section>
 			)}
 			<CoursePreferences key={`${minutes}:${target}`} enrollment={enrollment} dispatch={dispatch} />
-			{props.resetCourse && (
+			{(bound || props.resetCourse) && (
 				<section>
 					<h2>Manage course</h2>
-					<CourseManagement course={course} reset={props.resetCourse} />
+					<CourseManagement replace={bound ? bind : undefined} course={course} reset={props.resetCourse} />
 				</section>
 			)}
 		</>
 	);
 }
 
-export function CourseManagement({
+function CourseManagement({
 	course,
 	reset,
 	replace,
@@ -240,8 +254,8 @@ export function CourseManagement({
 				<p>
 					This archives the previous tutor conversation and permanently clears this course’s attempts and progress.{" "}
 					{kind === "restart"
-						? "You’ll get a new tutor and keep your learning goal, allocation and pause setting."
-						: "This removes the course from your library. Deleting the last course tutor turns off scheduled lessons."}{" "}
+						? "You’ll get a new tutor and keep your learning goal, allocation, pause setting and any unpublished changes."
+						: "This removes the course and any unpublished changes and archives its builder chat. Deleting the last course tutor turns off scheduled lessons."}{" "}
 					Time spent today still counts.
 				</p>
 			)}

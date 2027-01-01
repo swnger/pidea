@@ -178,30 +178,35 @@ it("routes course tutors independently and confirms resets without changing the 
 	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
 	await click("Start placement");
 	assert.deepEqual(actions, [{ kind: "start", course: first.id }]);
+	await click("Chats");
 	await click("Open tutor");
-	await click(`Open · ${first.title}`);
 	await click("Settings");
 	assert.equal(page.screen.queryByRole("button", { name: "Enable scheduled lessons" }), null);
+	assert.equal(page.screen.queryByText("Course tutors"), null);
+	assert.equal(page.screen.queryByRole("button", { name: "Create private tutor" }), null);
+	await click("Courses");
+	await click(`Details · ${second.title}`);
 	await click("Create private tutor");
-	assert.deepEqual(calls, [`open:${first.id}`, `bind:${second.id}`]);
+	assert.deepEqual(calls, [`open:${first.id}`, `open:${first.id}`, `bind:${second.id}`]);
+	await click("Settings");
 	state.courses[1].paused = true;
 	render();
 	await page.loaded();
 	await page.screen.findByRole("button", { name: "Enable scheduled lessons" });
 	const rect = (name: string) => page.screen.getByRole("button", { name }).getBoundingClientRect();
-	const open = rect("Open course tutor");
-	const manage = rect(`Manage ${first.title}`);
-	assert.equal(open.top, manage.top);
-	assert.ok(open.height >= 44 && manage.height >= 44);
-	assert.equal(manage.right, rect(`Manage ${second.title}`).right);
-	assert.ok(manage.right <= 360);
+	await click("Courses");
+	const open = rect("Open tutor");
+	const details = rect(`Details · ${first.title}`);
+	assert.equal(open.top, details.top);
+	assert.ok(open.height >= 44 && details.height >= 44 && details.right <= 360);
 	assert.equal(page.screen.queryByRole("button", { name: "Delete course…" }), null);
-	await click(`Manage ${first.title}`);
+	await click(`Details · ${first.title}`);
 	assert.equal(rect("Restart course…").width, rect("Replace tutor…").width);
 	await click("Replace tutor…");
-	await click("Cancel");
-	await click(`Close ${first.title}`);
-	await click(`Manage ${second.title}`);
+	await click("Create replacement");
+	assert.equal(calls.at(-1), `bind:${first.id}`);
+	await click("Courses");
+	await click(`Details · ${second.title}`);
 	await click("Delete course…");
 	await click("Confirm delete");
 	assert.equal(calls.at(-1), `delete:${second.id}`);
@@ -209,11 +214,13 @@ it("routes course tutors independently and confirms resets without changing the 
 	render();
 	await page.loaded();
 	await click("Courses");
-	await click(`View ${second.title}`);
-	await click("Open course tutor");
+	await click("Chats");
+	await click(`Open tutor · ${second.title} · Paused`);
+	await click(`Details · ${second.title}`);
+	await click("Open tutor");
 	await click("Restart course…");
 	await click("Cancel");
-	assert.equal(calls.length, 4);
+	assert.equal(calls.length, 7);
 	assert.equal(calls.at(-1), `open:${second.id}`);
 	await click("Restart course…");
 	await click("Confirm restart");
@@ -253,6 +260,8 @@ it("shows named drafts on a phone and keeps New course available", async () => {
 		page.screen.getByText(draft.goal);
 	}
 	assert.equal(page.screen.getAllByText("Draft").length, 2);
+	await page.user.click(page.screen.getAllByRole("button", { name: "Open builder" })[1]);
+	assert.deepEqual(actions.pop(), { kind: "openBuilder", draftId: bundled[1].id });
 	const previews = () => page.screen.getAllByRole("button", { name: "Preview" });
 	assert.equal(previews().length, 2);
 	await page.user.click(previews()[1]);
@@ -267,5 +276,103 @@ it("shows named drafts on a phone and keeps New course available", async () => {
 	await click("New course");
 	await page.screen.findByRole("button", { name: "Draft course" });
 	assert.equal(previews().length, bundled.length);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps edits on the course and previews progress changes before applying or discarding", async () => {
+	const page = await componentPage({ as: "owner" });
+	await page.setViewport({ phone: true, width: 360, height: 720 });
+	const state = initial("UTC");
+	const course = bundled[0];
+	state.courses.push({
+		course,
+		paused: false,
+		target: 4,
+		minutes: 0,
+		placement: 0,
+		focus: "",
+		skills: {},
+		reviews: {},
+	});
+	const actions: Action[] = [];
+	const render = () =>
+		page.render(
+			<Pidea
+				state={state}
+				status=""
+				next={null}
+				bound
+				pending={false}
+				error=""
+				dispatch={(action) => actions.push(action)}
+				bind={() => assert.fail()}
+				open={() => assert.fail()}
+			/>,
+		);
+	render();
+	await page.loaded();
+	const button = (name: string) => page.screen.getByRole("button", { name });
+	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
+	await click(`View ${course.title}`);
+	await click("Edit course");
+	assert.deepEqual(actions.pop(), { kind: "editCourse", course: course.id });
+	const draftId = "edits";
+	const skill = course.skills[0];
+	state.drafts = [
+		{
+			id: draftId,
+			goal: "Revise",
+			builder: "chat",
+			editingCourseId: course.id,
+			course: {
+				...course,
+				title: "Proposed title",
+				skills: [{ ...skill, id: "changed" }, ...course.skills.slice(1)],
+			},
+		},
+	];
+	render();
+	await page.loaded();
+	await click("Courses");
+	page.screen.getByText("Unpublished changes");
+	assert.equal(page.screen.queryByText("Drafts"), null);
+	await click("Chats");
+	page.screen.getByText("Tutors");
+	page.screen.getByText("Builders");
+	await click(`Open builder · ${course.title} · Editing`);
+	assert.deepEqual(actions.pop(), { kind: "openBuilder", draftId });
+	await click(`Details · ${course.title}`);
+	await click("Open builder");
+	assert.deepEqual(actions.pop(), { kind: "openBuilder", draftId });
+	await click("Continue placement");
+	assert.deepEqual(actions.pop(), { kind: "start", course: course.id });
+	state.pending = {
+		id: "pending",
+		course: course.id,
+		skill: skill.id,
+		concept: skill.concepts[0].id,
+		seconds: 60,
+		kind: "practice",
+		question: "Question?",
+		help: "",
+	};
+	render();
+	await page.loaded();
+	await click("Preview changes");
+	page.screen.getByText("Skills: 1 added · 1 removed");
+	assert.equal(page.screen.queryByText("Learning goal"), null);
+	assert.equal(page.screen.queryByText("Enroll in course"), null);
+	assert.ok(button("Apply changes").matches(":disabled"));
+	state.pending = null;
+	render();
+	await page.loaded();
+	await click("Apply changes");
+	assert.deepEqual(actions.pop(), { kind: "applyChanges", draftId });
+	await click("Preview changes");
+	await click("Discard changes");
+	assert.deepEqual(actions, []);
+	await click("Confirm discard");
+	assert.deepEqual(actions, [{ kind: "discard", draftId }]);
+	await page.screen.findByRole("heading", { name: course.title });
 	assert.deepEqual(page.errors, []);
 });

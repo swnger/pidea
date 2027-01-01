@@ -45,7 +45,7 @@ export function Delivery(props: Props) {
 		<div>
 			<strong>{settings.enabled ? `${settings.time} · ${settings.timeZone}` : "Scheduled lessons are off"}</strong>
 			{settings.enabled && next !== null && <p>Next check-in: {localTime(next, settings.timeZone)}</p>}
-			{missing && <p>Connect a private tutor for each active course in Settings.</p>}
+			{missing && <p>Connect a private tutor for each active course in Courses → Details.</p>}
 			{status && <p>{status}</p>}
 		</div>
 	);

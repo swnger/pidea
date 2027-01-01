@@ -3,7 +3,6 @@ import { CheckIcon } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import { nextRun, validateSettings } from "../engine/plan.ts";
 import type { Enrollment, Settings } from "../engine/types.ts";
-import { CourseManagement } from "./courses.tsx";
 import styles from "./pidea.module.css";
 import { Delivery, Entry, localTime, type Props, tutorFor } from "./shared.tsx";
 
@@ -38,45 +37,6 @@ function Allocation({ item, dispatch }: { item: Enrollment; dispatch: Props["dis
 				Apply
 			</Button>
 		</div>
-	);
-}
-
-function Tutor(props: Props & { item: Enrollment }) {
-	const { course, paused } = props.item;
-	const { bound, bind, open } = tutorFor(props, course.id);
-	const [expanded, setExpanded] = useState(false);
-	const controls = useId();
-	const canManage = bound || !!props.resetCourse;
-	return (
-		<fieldset className={`${styles.group} ${styles.tutor}`} aria-label={course.title}>
-			<h3>
-				{course.title}
-				{paused ? " · Paused" : ""}
-			</h3>
-			<div className={styles.tutorButtons}>
-				{bound ? (
-					<Button onClick={open}>Open course tutor</Button>
-				) : (
-					<Button onClick={bind}>Create private tutor</Button>
-				)}
-				{canManage && (
-					<Button
-						hierarchy="secondary"
-						aria-label={`${expanded ? "Close" : "Manage"} ${course.title}`}
-						aria-expanded={expanded}
-						aria-controls={controls}
-						onClick={() => setExpanded(!expanded)}
-					>
-						{expanded ? "Close" : "Manage"}
-					</Button>
-				)}
-			</div>
-			<div id={controls} hidden={!expanded}>
-				{expanded && (
-					<CourseManagement course={course} reset={props.resetCourse} replace={bound ? bind : undefined} />
-				)}
-			</div>
-		</fieldset>
 	);
 }
 
@@ -190,14 +150,6 @@ export function Preferences(props: Props) {
 					)}
 				</div>
 			</section>
-			{courses.length > 0 && (
-				<section>
-					<h2>Course tutors</h2>
-					{courses.map((item) => (
-						<Tutor key={item.course.id} {...props} item={item} />
-					))}
-				</section>
-			)}
 			{active.length > 0 && (
 				<section>
 					<h2>Course allocations</h2>
