@@ -78,6 +78,45 @@ it(
 						(await (await ctx.get(Things, {})).archivedOf({ workspaces: [session] }, ctx))[0].archived,
 					context,
 				);
+			// An active course keeps its tutor, even though its editing conversation is archived.
+			await click("Edit course");
+			await browser.wait(`!document.body.innerText.includes('Skill map')`);
+			const snapshot = () =>
+				page.server.host.root(async (ctx) => (await ctx.get(Profile, {})).snapshot.value!.state as State, context, {
+					principal: page.as,
+				});
+			const before = await snapshot();
+			const editor = before.drafts[0].builder as SessionId;
+			assert.ok(editor);
+			assert.notEqual(editor, session);
+			const revised = { ...before.courses[0].course, title: "Designing resilient systems" };
+			await page.server.host.root(
+				async (ctx) => {
+					const builder = await ctx.get(Tutor, {});
+					const copy = JSON.parse(await builder.context(ctx));
+					assert.equal(copy.editingCourseId, revised.id);
+					assert.deepEqual(copy.course, before.courses[0].course);
+					await builder.submit({ action: JSON.stringify({ kind: "proposal", course: revised }) }, ctx);
+				},
+				context,
+				{ principal: { kind: "worker", session: editor } },
+			);
+			assert.deepEqual((await snapshot()).courses, before.courses);
+			await page.open(`/?app=${PideaApp}`);
+			await click("Courses");
+			await click("Details");
+			await click("Preview changes");
+			await browser.wait(`document.body.innerText.includes('Designing resilient systems')`);
+			await click("Apply changes");
+			await browser.wait(
+				`!!${button("Edit course")} && document.body.innerText.includes('Designing resilient systems')`,
+			);
+			const after = await snapshot();
+			assert.deepEqual(after.courses, [{ ...before.courses[0], course: revised }]);
+			assert.deepEqual(after.tutors, before.tutors);
+			assert.deepEqual(after.drafts, []);
+			assert.ok(await archived(editor));
+			assert.equal(await archived(session), false);
 			await click("Restart course…");
 			await click("Confirm restart");
 			await browser.wait(

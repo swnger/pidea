@@ -65,18 +65,47 @@ export function Learning() {
 			},
 		};
 	}
+	// The profile transaction must succeed before retiring any chat. Even if
+	// one archive fails, try the other; neither retains access to the profile.
+	async function archiveRetired(...sessions: (string | undefined)[]) {
+		let failed = false;
+		for (const session of sessions) {
+			if (!session) continue;
+			try {
+				await tutor.archive(session as SessionId);
+			} catch {
+				failed = true;
+			}
+		}
+		if (failed)
+			throw new Error(
+				"Changes saved. A disconnected conversation could not be archived. Check your sessions in Roam.",
+			);
+	}
+	function editingDraft(course: string) {
+		return state.drafts.find((item) => item.editingCourseId === course);
+	}
 	async function dispatch(change: Action) {
-		const draft = "draftId" in change ? state.drafts.find((item) => item.id === change.draftId) : undefined;
+		const draft =
+			change.kind === "editCourse"
+				? editingDraft(change.course)
+				: "draftId" in change
+					? state.drafts.find((item) => item.id === change.draftId)
+					: undefined;
 		const builder = draft?.builder as SessionId | undefined;
-		const building = change.kind === "draft" || change.kind === "openBuilder";
-		if (change.kind === "openBuilder" && builder) {
+		const building = change.kind === "draft" || change.kind === "openBuilder" || change.kind === "editCourse";
+		if ((change.kind === "openBuilder" || change.kind === "editCourse") && builder) {
 			tutor.open(builder);
 			return;
 		}
 		const result = await action.run(async (ctx) => {
 			let created: SessionId | undefined;
 			if (building && !builder) {
-				const label = draft?.course?.title ?? draft?.goal ?? (change.kind === "draft" ? change.goal : "");
+				const label =
+					change.kind === "editCourse"
+						? state.courses.find((item) => item.course.id === change.course)?.course.title
+						: (draft?.course?.title ?? draft?.goal ?? (change.kind === "draft" ? change.goal : undefined));
+				if (!label) throw new Error("This course is no longer available.");
 				created = await tutor.create(`Builder · ${label.trim().replace(/\s+/g, " ").slice(0, 72)}`);
 			} else if (change.kind === "enrollDraft" && draft?.course) {
 				created = await tutor.create(`Tutor · ${draft.course.title}`);
@@ -85,17 +114,8 @@ export function Learning() {
 				{ action: JSON.stringify(change), revision, timeZone, ...(created ? { created } : {}) },
 				ctx,
 			);
-			// Retire only a dedicated builder, and only after the enrollment or
-			// discard has committed. The legacy shared research chat is never archived.
-			if (builder && (change.kind === "discard" || change.kind === "enrollDraft")) {
-				try {
-					await tutor.archive(builder);
-				} catch {
-					throw new Error(
-						"Draft updated. The builder is disconnected but could not be archived. Check your sessions in Roam.",
-					);
-				}
-			}
+			if (change.kind === "discard" || change.kind === "enrollDraft" || change.kind === "applyChanges")
+				await archiveRetired(builder);
 			return builder ?? created;
 		});
 		if (result.kind !== "done") return;
@@ -104,20 +124,11 @@ export function Learning() {
 	}
 	function resetCourse(course: string, kind: "restart" | "delete") {
 		const previous = sessionFor(course);
+		const builder = kind === "delete" ? editingDraft(course)?.builder : undefined;
 		void action.run(async (ctx) => {
 			const replacement = kind === "restart" ? await tutor.create(title(course)) : null;
 			await plain.resetCourse({ course, replacement, revision }, ctx);
-			// The old binding has already been revoked. A failed archive must never
-			// prompt the learner to repeat a destructive operation.
-			if (previous) {
-				try {
-					await tutor.archive(previous);
-				} catch {
-					throw new Error(
-						"Course updated. The previous tutor is disconnected, but could not be archived. Check your sessions in Roam.",
-					);
-				}
-			}
+			await archiveRetired(previous, builder);
 		});
 	}
 	return (
