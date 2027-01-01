@@ -26,7 +26,7 @@ Review the proposed source before accepting. If Roam asks for a restart, arrange
 
 1. Open **Pidea** from Home or **Switch app** in the command palette. Your default app stays unchanged.
 2. **Choose a course** → preview System Design or Everyday Spanish → choose a target → **Enroll in course**. For a different subject, create a private tutor, enter a goal under **Build your own**, and review the proposed course before enrolling.
-3. For a starter course, create a private tutor from enrollment or Today. Enrolling a draft creates its **Pidea · Tutor · <course title>** session automatically. **Open tutor** goes straight to the conversation for one course or lets you choose between courses. If no model is configured, select one in the session.
+3. For a starter course, create a private tutor from enrollment or Today. Enrolling a draft creates its **Pidea · Tutor · <course title>** session automatically. **Chats** opens your only conversation directly or groups conversations by tutor and builder. Each course row also has its own shortcut. If no model is configured, select one in the session.
 4. **Start placement**. Answer one question at a time. Placement can span days; untested skills remain unassessed. Choose your own focus in the course's skill map.
 5. In **Settings**, confirm your time zone, time, study days, daily minutes and recall target. Scheduling is **off** until you select **Enable scheduled lessons**. Roam must be running to deliver a question; the browser can be closed. This is delivery in Roam, not a push notification.
 
@@ -44,12 +44,21 @@ Enrollment starts a fresh tutor from the approved curriculum, without the resear
 
 The builder inherits ordinary Roam session permissions, **not** a read-only sandbox. It can use the native terminal, files and other tools when enabled. Access to websites and repositories depends on the machine’s network, installed commands and credentials. Check those permissions before using private material. No dedicated search plugin or additional credentials are required by Pidea. Scheduled lessons never invoke the builder.
 
+### Editing while learning
+
+Under **Courses → Details → Edit course**, tell the builder what you want to change. It starts with a copy of the enrolled curriculum. Lessons, assessments and reviews continue against the current course. Return via **Open builder** to keep working on the same unpublished draft.
+
+- **Preview changes → Apply changes** updates the curriculum in place. Finish or skip a pending question in that course first. The tutor, time allocation, placement and schedule stay in place. Progress and FSRS cards carry over by skill and concept ID, including work done while editing. A new ID starts fresh; removed IDs lose their active progress. Check the preview before applying.
+- **Discard changes** leaves your course and progress alone. Both actions retire the editing builder and request that Roam archive it.
+
+Pidea keeps one unpublished edit per course, not a version history. For a history of curriculum files, track the course JSON separately in Git. Pidea does not automatically sync profiles with Git.
+
 ### Managing a course
 
-Under **Courses → View** or **Settings → Course tutors → Manage**, choose a course. Pausing preserves everything. Both actions below require confirmation:
+Under **Courses → Details**, choose a course. Pausing preserves everything. Both actions below require confirmation:
 
 - **Restart course** clears placement, focus, progress, review history and attempts for that course. It creates a new private conversation and keeps the course, target, time allocation and pause setting.
-- **Delete course** removes the enrollment and its progress. You can enroll again from the catalog for a bundled course. Save a separate copy of a custom curriculum if you want to use it again.
+- **Delete course** removes the enrollment, its progress and any attached unpublished edit. You can enroll again from the catalog for a bundled course. Save a separate copy of a custom curriculum if you want to use it again.
 
 Both disconnect the old tutor and request that Roam archive its chat. Archiving is reversible in Roam, **not** a permanent transcript deletion. Restoring a chat does not restore Pidea progress or reconnect the tutor. If archiving fails, the app reports it; archive the disconnected session manually. Time already spent still counts today. Removing the last course tutor switches scheduling off.
 
@@ -64,7 +73,7 @@ The tutor judges **mastery** from 0 (unaware) to 5 (can teach and handle edge ca
 - Profiles, attempts and drafts are stored in Roam's server data, per signed-in person. The plugin does not keep a second transcript. The normal Roam transcript is still present. Keep the tutor private; Roam's ordinary administrator and sharing rules apply.
 - Your configured model provider can receive learning material, progress summaries and replies. Scheduled lessons use its tokens and may incur costs. Pidea limits tool calls in a lesson tutor’s main conversation to tutoring; use another conversation for general work.
 - Already waiting? Open the existing question. An unanswered activity blocks new deliveries. After downtime, the runner considers only the current study date, never a backlog.
-- If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Settings → Course tutors → Manage → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
+- If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Courses → Details → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
 - To uninstall, pause delivery first. Run `pi-roam plugin sources` then `pi-roam plugin remove <source>` using the listed source. Removing the plugin does not erase its data or your tutor transcript.
 
 ## Development and verification
