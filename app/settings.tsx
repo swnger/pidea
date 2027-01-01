@@ -167,7 +167,8 @@ export function Preferences(props: Props) {
 				</div>
 				<p>
 					Scheduled lessons let your Roam model ask a question in Pidea · Tutor without a message from you. Roam
-					must be running. We’ll wait if you already have a question.
+					must be running. Your model provider may charge for each lesson. We’ll wait if you already have a
+					question.
 				</p>
 				{!settings.enabled && (!bound || !active.length) && (
 					<p>Connect a tutor and have an active course to enable delivery.</p>

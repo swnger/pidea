@@ -26,7 +26,7 @@ it(
 			await click("Preview");
 			await click("Enroll in course");
 			await browser.wait(`document.body.innerText.includes('in your library')`);
-			await click("Today");
+			await click("Go to Today");
 			await click("Create private tutor");
 			await browser.wait(`!!${button("Start placement")}`);
 			await browser.reload();

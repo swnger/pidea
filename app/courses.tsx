@@ -8,7 +8,7 @@ import { Entry, localTime, type Props, Target } from "./shared.tsx";
 
 type CoursePage = Props & { back: () => void };
 
-export function NewCourse({ state, dispatch, back, bound, bind }: CoursePage) {
+export function NewCourse({ state, dispatch, back, bound, bind, today }: CoursePage & { today: () => void }) {
 	const [choice, choose] = useState<Course | null>(null);
 	const [goal, editGoal] = useState("");
 	const [target, setTarget] = useState(4);
@@ -70,8 +70,8 @@ export function NewCourse({ state, dispatch, back, bound, bind }: CoursePage) {
 				<>
 					<h1>{course.title}</h1>
 					<p>This course is in your library. Start from Today whenever you’re ready.</p>
-					<Button hierarchy="primary" onClick={back}>
-						View courses
+					<Button hierarchy="primary" onClick={today}>
+						Go to Today
 					</Button>
 				</>
 			) : (
@@ -98,7 +98,13 @@ export function NewCourse({ state, dispatch, back, bound, bind }: CoursePage) {
 					</section>
 					<Target value={target} change={setTarget} />
 					<div className={styles.actions}>
-						<Button hierarchy="primary" onClick={() => dispatch({ kind: "enroll", course, target })}>
+						<Button
+							hierarchy="primary"
+							onClick={() => {
+								choose(course);
+								dispatch({ kind: "enroll", course, target });
+							}}
+						>
 							Enroll in course
 						</Button>
 						{!choice && (

@@ -22,7 +22,7 @@ export function newLearner(person: PersonId, timeZone: string): Learner {
 	};
 }
 
-// A nonzero request is an outbox entry. Never send it twice on an ambiguous handoff.
+// A nonempty request is an outbox entry. Never send it twice on an ambiguous handoff.
 export function finishRequest(learner: Learner, status: string) {
 	learner.request = "";
 	learner.scheduled = false;
@@ -117,6 +117,7 @@ export function change(learner: Learner, action: Action, now: number) {
 			break;
 		case "extend":
 		case "enroll":
+			if (!learner.request) learner.status = "";
 			break;
 		default:
 			throw invalid("args", "Unknown learning action.");
@@ -136,16 +137,6 @@ export function respond(learner: Learner, action: Reply, now: number) {
 			learner.state = act(learner.state, action, now);
 			reschedule(learner, now);
 			return;
-		case "pause":
-		case "skip":
-		case "stop":
-		case "question":
-		case "assess":
-		case "proposal":
-		case "extend":
-			break;
-		default:
-			throw invalid("args", "Unknown tutor action.");
 	}
 	const { state, log } = teach(learner.state, action, now);
 	learner.state = state;

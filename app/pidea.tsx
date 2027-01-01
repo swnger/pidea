@@ -59,7 +59,7 @@ export function Pidea(props: Props) {
 					) : page === "Settings" ? (
 						<Preferences {...props} key={JSON.stringify(state.settings)} />
 					) : page === "New course" ? (
-						<NewCourse {...props} back={() => navigate("Courses")} />
+						<NewCourse {...props} today={() => navigate("Today")} back={() => navigate("Courses")} />
 					) : selected ? (
 						<CourseDetail {...props} enrollment={selected} back={() => navigate("Courses")} />
 					) : (
