@@ -1,0 +1,86 @@
+{
+	"schemaVersion": 1,
+	"id": "spanish",
+	"revision": 1,
+	"title": "Everyday Spanish",
+	"goals": [
+		"Meet someone and sustain a short conversation in Spanish.",
+		"Ask for clarification when a conversation takes an unexpected turn."
+	],
+	"skills": [
+		{
+			"id": "greetings",
+			"title": "Greet someone",
+			"branch": "First meetings",
+			"prerequisites": [],
+			"concepts": [
+				{
+					"id": "greeting-in-context",
+					"objective": "Greet a neighbor naturally at different times of day and respond in kind."
+				}
+			]
+		},
+		{
+			"id": "introductions",
+			"title": "Introduce yourself",
+			"branch": "First meetings",
+			"prerequisites": ["greetings"],
+			"concepts": [
+				{
+					"id": "name",
+					"objective": "Introduce yourself at a gathering using me llamo or soy, and invite the other person to respond.",
+					"misconceptions": ["Me llamo requires an additional soy."]
+				},
+				{ "id": "origin", "objective": "Say where you are from and ask where a new acquaintance is from." }
+			]
+		},
+		{
+			"id": "register",
+			"title": "Choose a form of address",
+			"branch": "First meetings",
+			"prerequisites": ["introductions"],
+			"concepts": [
+				{
+					"id": "address",
+					"objective": "Adapt a question to tú or usted in a given social context, recognizing regional variation."
+				}
+			]
+		},
+		{
+			"id": "interests",
+			"title": "Talk about interests",
+			"branch": "Keeping a conversation going",
+			"prerequisites": ["introductions"],
+			"concepts": [
+				{
+					"id": "likes",
+					"objective": "Describe a hobby using me gusta and ask a related question about the other person's interests."
+				}
+			]
+		},
+		{
+			"id": "clarification",
+			"title": "Ask for clarification",
+			"branch": "Keeping a conversation going",
+			"prerequisites": ["register"],
+			"concepts": [
+				{
+					"id": "repeat",
+					"objective": "Ask someone to repeat a word or speak more slowly without switching languages."
+				}
+			]
+		},
+		{
+			"id": "conversation",
+			"title": "Respond to an unexpected invitation",
+			"branch": "Keeping a conversation going",
+			"prerequisites": ["interests", "clarification"],
+			"concepts": [
+				{
+					"id": "invitation",
+					"objective": "Respond naturally to an invitation, clarify one detail and suggest a different time if needed."
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,88 @@
+{
+	"schemaVersion": 1,
+	"id": "system-design",
+	"revision": 1,
+	"title": "System Design",
+	"goals": [
+		"Explain what a user can observe when data is replicated.",
+		"Design a consistency guarantee and defend its cost during a failure."
+	],
+	"skills": [
+		{
+			"id": "replication",
+			"title": "Why replicate data?",
+			"branch": "Replication and consistency",
+			"prerequisites": [],
+			"concepts": [
+				{
+					"id": "read-replicas",
+					"objective": "Decide whether an extra copy of a busy product catalog would relieve its bottleneck.",
+					"misconceptions": ["Extra read replicas remove the write bottleneck."]
+				},
+				{ "id": "redundancy", "objective": "Distinguish surviving a disk failure from recovering a deleted order." }
+			]
+		},
+		{
+			"id": "replica-lag",
+			"title": "Reason about stale reads",
+			"branch": "Replication and consistency",
+			"prerequisites": ["replication"],
+			"concepts": [
+				{
+					"id": "replica-lag",
+					"objective": "Trace a profile edit and a read through a primary and a lagging replica.",
+					"misconceptions": ["A successful write makes every replica current."]
+				}
+			]
+		},
+		{
+			"id": "session-consistency",
+			"title": "Read your own writes",
+			"branch": "Replication and consistency",
+			"prerequisites": ["replica-lag"],
+			"concepts": [
+				{
+					"id": "read-own-writes",
+					"objective": "Design a read-your-writes policy for a newly published comment when replication delay is unbounded.",
+					"misconceptions": ["A fixed timeout guarantees a fresh replica."]
+				}
+			]
+		},
+		{
+			"id": "acknowledgments",
+			"title": "Choose when to acknowledge a write",
+			"branch": "Replication and consistency",
+			"prerequisites": ["replica-lag"],
+			"concepts": [
+				{
+					"id": "synchronous-replication",
+					"objective": "Compare latency and possible data loss for a payment acknowledged before versus after remote replication."
+				}
+			]
+		},
+		{
+			"id": "failover",
+			"title": "Recover from a primary failure",
+			"branch": "Failure and availability",
+			"prerequisites": ["acknowledgments"],
+			"concepts": [
+				{
+					"id": "promotion",
+					"objective": "Predict what happens to an acknowledged reservation if an out-of-date replica is promoted."
+				}
+			]
+		},
+		{
+			"id": "availability",
+			"title": "Defend an availability trade-off",
+			"branch": "Failure and availability",
+			"prerequisites": ["session-consistency", "failover"],
+			"concepts": [
+				{
+					"id": "partition-policy",
+					"objective": "Decide whether to serve, wait or fail during a partition for a news feed versus a seat booking. Explain the guarantees lost."
+				}
+			]
+		}
+	]
+}
