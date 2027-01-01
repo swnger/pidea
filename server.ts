@@ -15,10 +15,12 @@ import {
 import { PersonsRemoved, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Profile, Tutor } from "./contract.ts";
 import { rollDay } from "./engine/plan.ts";
+import type { State } from "./engine/types.ts";
 import { pideaPlugin } from "./plugin.ts";
 import { assertTutor, type Root } from "./server/access.ts";
 import { deliver, serveDelivery } from "./server/delivery.ts";
-import { bind, change, newLearner, respond } from "./server/learning.ts";
+import { bind, change, newLearner, resetCourse, respond } from "./server/learning.ts";
+import { tutors } from "./server/sessions.ts";
 import { type Learner, Store, serveStore } from "./server/store.ts";
 import { teachingContext } from "./tutor/context.ts";
 
@@ -39,23 +41,34 @@ async function editProfile(
 	person: PersonId,
 	revision: number,
 	timeZone: string,
-	edit: { session: SessionId } | { action: string },
+	edit:
+		| { course: string; replacement: SessionId | null }
+		| { course: string; session: SessionId }
+		| { action: string },
 ) {
 	const store = await root.get(Store, {});
 	const learner =
 		(structuredClone(await store.read({ person }, root)) as Learner | null) ?? newLearner(person, timeZone);
 	if (revision !== learner.revision) throw stale();
 	const previous = learner.request;
-	if ("session" in edit) {
+	if ("replacement" in edit) {
+		if (edit.replacement) await assertTutor(root, person, edit.replacement);
+		resetCourse(learner, edit.course, edit.replacement);
+	} else if ("session" in edit) {
 		const { session } = edit;
 		await assertTutor(root, person, session);
-		bind(learner, session, epochNow());
+		bind(learner, session, epochNow(), edit.course);
 	} else {
-		const { action } = edit;
-		validate(() => change(learner, JSON.parse(action), epochNow()));
-		if (learner.state.settings.enabled && learner.session) await assertTutor(root, person, learner.session);
+		const action = validate(() => JSON.parse(edit.action));
+		validate(() => change(learner, action, epochNow()));
+		if (learner.state.settings.enabled && action.kind === "settings") {
+			for (const { session, course } of tutors(learner))
+				if (learner.state.courses.some((item) => item.course.id === course && !item.paused))
+					await assertTutor(root, person, session);
+		}
 	}
-	if (!(await store.save({ profile: learner }, root))) throw stale();
+	if (!(await store.save({ profile: learner, ...("replacement" in edit ? { clearCourse: edit.course } : {}) }, root)))
+		throw stale();
 	if (learner.request && learner.request !== previous) await deliver(root, learner, "session" in edit);
 	return null;
 }
@@ -63,15 +76,21 @@ async function tutorCall(root: Root, session: SessionId, person: PersonId | unde
 	if (!person) throw forbidden("Not a Pidea tutor.");
 	const store = await root.get(Store, {});
 	const learner = structuredClone(await store.read({ person }, root)) as Learner | null;
-	if (learner?.session !== session) throw forbidden("Not a Pidea tutor.");
+	const binding = learner && tutors(learner).find((item) => item.session === session);
+	if (!learner || !binding) throw forbidden("Not a Pidea tutor.");
 	await assertTutor(root, person, session);
 	const now = epochNow();
 	if (action !== undefined) {
-		const attempt = validate(() => respond(learner, JSON.parse(action), now));
+		const attempt = validate(() => respond(learner, JSON.parse(action), now, binding.course));
 		if (!(await store.save({ profile: learner, ...(attempt ? { attempt } : {}) }, root))) throw stale();
 	}
 	const state = rollDay(learner.state, now);
-	return JSON.stringify(teachingContext({ state, goal: learner.goal }));
+	const scoped = {
+		...state,
+		courses: state.courses.filter((item) => item.course.id === binding.course),
+		pending: state.pending?.course === binding.course ? state.pending : null,
+	};
+	return JSON.stringify(teachingContext({ state: scoped, goal: binding.course ? "" : learner.goal }));
 }
 
 export default defineFacet((host) => {
@@ -96,10 +115,24 @@ export default defineFacet((host) => {
 					const current = rows[0];
 					if (!current) return null;
 					const { state, status, next, revision, session } = current;
-					return { state: state as JsonValue, status, next, revision, session };
+					return {
+						state: { ...(state as State), tutors: tutors(current as Learner) } as unknown as JsonValue,
+						status,
+						next,
+						revision,
+						session,
+					};
 				}),
-				bind: ({ session, revision, timeZone }, ctx) =>
-					runtime.value.host.root((root) => editProfile(root, person, revision, timeZone, { session }), ctx),
+				resetCourse: ({ course, replacement, revision }, ctx) =>
+					runtime.value.host.root(
+						(root) => editProfile(root, person, revision, "UTC", { course, replacement }),
+						ctx,
+					),
+				bind: ({ course, session, revision, timeZone }, ctx) =>
+					runtime.value.host.root(
+						(root) => editProfile(root, person, revision, timeZone, { course, session }),
+						ctx,
+					),
 				change: ({ action, timeZone, revision }, ctx) =>
 					runtime.value.host.root((root) => editProfile(root, person, revision, timeZone, { action }), ctx),
 			};

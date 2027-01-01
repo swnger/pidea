@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, sessionOf, sleep, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, sleep, until } from "@earendil-works/pi-roam/v1";
 import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -58,9 +58,10 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 		await server.host.root(
 			async (ctx) => {
 				const profile = await ctx.get(Profile, {});
-				await profile.bind({ session, timeZone, revision: 0 }, ctx);
+
 				const action = JSON.stringify({ kind: "enroll", course: bundled[0], target: 4 });
-				await profile.change({ action, timeZone, revision: 1 }, ctx);
+				await profile.change({ action, timeZone, revision: 0 }, ctx);
+				await profile.bind({ course: bundled[0].id, session, timeZone, revision: 1 }, ctx);
 				await assert.rejects(profile.change({ action, timeZone, revision: 1 }, ctx));
 				await assert.rejects(ctx.get(Tutor, {}));
 			},
@@ -71,7 +72,7 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 			async (ctx) => {
 				const profile = await ctx.get(Profile, {});
 				assert.equal(profile.snapshot.value, null);
-				await assert.rejects(profile.bind({ session, timeZone, revision: 0 }, ctx));
+				await assert.rejects(profile.bind({ course: "", session, timeZone, revision: 0 }, ctx));
 			},
 			context,
 			{ principal: other },
@@ -155,7 +156,10 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 				assert.equal(state.pending, null);
 				assert.equal(state.courses[0].skills[pending.skill].level, 4);
 				assert.ok(state.courses[0].reviews[pending.concept].due > Date.now());
-				await profile.bind({ session: replacement, timeZone, revision: snapshot.revision }, ctx);
+				await profile.bind(
+					{ course: bundled[0].id, session: replacement, timeZone, revision: snapshot.revision },
+					ctx,
+				);
 				await until(
 					profile.snapshot,
 					(value) => value?.session === replacement && value.next === 0,
@@ -174,6 +178,70 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 			context,
 			asWorker,
 		);
+		// A second enrollment must not acquire the first tutor or its progress.
+		const second = await create();
+		const fresh = await create();
+		const snapshot = async () =>
+			server.host.root(async (ctx) => (await ctx.get(Profile, {})).snapshot.value!, context, { principal });
+		const revision = (await snapshot()).revision;
+		await server.host.root(
+			async (ctx) => {
+				const profile = await ctx.get(Profile, {});
+				const course = bundled[1];
+				await profile.change(
+					{ action: JSON.stringify({ kind: "enroll", course, target: 4 }), revision, timeZone },
+					ctx,
+				);
+				await assert.rejects(
+					profile.bind({ course: course.id, session: replacement, timeZone, revision: revision + 1 }, ctx),
+				);
+				await profile.bind({ course: course.id, session: second, timeZone, revision: revision + 1 }, ctx);
+			},
+			context,
+			{ principal },
+		);
+		const call = (session: SessionId, action?: unknown) =>
+			server.host.root(
+				async (ctx) => {
+					const tutor = await ctx.get(Tutor, {});
+					return JSON.parse(
+						action ? await tutor.submit({ action: JSON.stringify(action) }, ctx) : await tutor.context(ctx),
+					);
+				},
+				context,
+				{ principal: { kind: "worker", session } },
+			);
+		const spanish = await call(second, { kind: "continue" });
+		assert.equal(spanish.courses.length, 1);
+		assert.equal(spanish.pending.course, bundled[1].id);
+		const design = await call(replacement);
+		assert.equal(design.courses.length, 1);
+		assert.equal(design.courses[0].id, bundled[0].id);
+		assert.equal(design.pending, null);
+		await assert.rejects(call(replacement, { kind: "skip" }));
+		await assert.rejects(
+			call(replacement, { kind: "question", id: spanish.pending.id, question: "Wrong room", help: "" }),
+		);
+		const reset = async (course: string, replacement: SessionId | null) => {
+			const { revision } = await snapshot();
+			await server.host.root(
+				async (ctx) => (await ctx.get(Profile, {})).resetCourse({ course, replacement, revision }, ctx),
+				context,
+				{ principal },
+			);
+		};
+		await reset(bundled[0].id, fresh);
+		await assert.rejects(call(replacement));
+		assert.equal((await call(second)).pending.id, spanish.pending.id);
+		const restarted = (await snapshot()).state as State;
+		assert.equal(restarted.courses[0].placement, 0);
+		assert.deepEqual(restarted.courses[0].skills, {});
+		assert.deepEqual(restarted.courses[0].reviews, {});
+		assert.equal((await call(fresh)).remainingSeconds, design.remainingSeconds);
+		await reset(bundled[1].id, null);
+		await assert.rejects(call(second));
+		assert.equal(((await snapshot()).state as State).pending, null);
+		assert.equal((await call(fresh)).courses[0].id, bundled[0].id);
 		assert.deepEqual(server.errors, []);
 	} finally {
 		await server.close(context);

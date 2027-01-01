@@ -2,12 +2,13 @@ import { invalid, type PersonId, type SessionId, uuidv7 } from "@earendil-works/
 import { applyLearnerAction, applyTutorAction, initial, nextRun, plan, today } from "../engine/index.ts";
 import { type PlanOptions, rollDay } from "../engine/plan.ts";
 import type { Action, Reply } from "../engine/types.ts";
+import { tutors } from "./sessions.ts";
 import type { Learner } from "./store.ts";
 
 export function newLearner(person: PersonId, timeZone: string): Learner {
 	return {
 		person,
-		state: initial(timeZone),
+		state: { ...initial(timeZone), tutors: [] },
 		revision: 0,
 		session: null,
 		goal: "",
@@ -37,15 +38,70 @@ function request(learner: Learner, now: number) {
 	learner.wakeAtMs = now + 120_000;
 	learner.status = "Waiting for your tutor. If interrupted, check the conversation before trying again.";
 }
-export function bind(learner: Learner, session: SessionId, now: number) {
-	learner.session = session;
-	learner.consent = false;
-	learner.state.settings.enabled = false;
-	learner.next = 0;
-	finishRequest(learner, "Tutor connected. Choose a model in the session if no default is configured.");
-	// A replacement session has no transcript. Recover the same activity, not a second one.
-	if (learner.state.pending || learner.goal) request(learner, now);
+function replaceTutor(learner: Learner, course: string, session: SessionId | null) {
+	const previous = tutors(learner);
+	if (session && previous.some((item) => item.session === session))
+		throw invalid("args", "Create a fresh tutor for this course.");
+	const remaining = previous.filter((item) => item.course !== course);
+	if (session) remaining.push({ course, session });
+	learner.state.tutors = remaining;
+	// Never redirect an in-flight lesson when another course changes.
+	if (
+		(!learner.state.pending && !learner.goal) ||
+		learner.state.pending?.course === course ||
+		(learner.goal && !course)
+	) {
+		learner.session = session ?? remaining[0]?.session ?? null;
+	}
 }
+
+export function bind(learner: Learner, session: SessionId, now: number, course: string) {
+	if (course && !learner.state.courses.some((item) => item.course.id === course))
+		throw invalid("args", "Choose an enrolled course.");
+	const replacing = tutors(learner).some((item) => item.course === course);
+	replaceTutor(learner, course, session);
+	if (replacing && course) {
+		learner.consent = false;
+		learner.state.settings.enabled = false;
+		learner.next = 0;
+		if (!learner.request) learner.wakeAtMs = 0;
+	}
+	const resume = learner.state.pending?.course === course || (!course && !!learner.goal);
+	if (resume || !learner.request)
+		finishRequest(learner, "Tutor connected. Choose a model in the session if no default is configured.");
+	if (resume) request(learner, now);
+}
+
+export function resetCourse(learner: Learner, course: string, replacement: SessionId | null) {
+	const { state } = learner;
+	const item = state.courses.find((item) => item.course.id === course);
+	if (!item) throw invalid("args", "Choose an enrolled course.");
+	if (state.pending?.course === course) {
+		state.pending = null;
+		finishRequest(learner, "");
+	}
+	replaceTutor(learner, course, replacement);
+	if (replacement) {
+		state.courses = state.courses.map((current) =>
+			current === item ? { ...item, skills: {}, reviews: {}, focus: "", placement: 0 } : current,
+		);
+	} else {
+		state.courses = state.courses.filter((current) => current !== item);
+		// Removing a course doesn't buy another block of study time today.
+		if (state.spent[course]) {
+			state.spent.removed_seconds = (state.spent.removed_seconds ?? 0) + state.spent[course];
+			delete state.spent[course];
+		}
+		if (!tutors(learner).some((item) => item.course)) {
+			state.settings.enabled = false;
+			learner.consent = false;
+			learner.next = 0;
+			if (!learner.request) learner.wakeAtMs = 0;
+		}
+	}
+	if (!state.pending && !learner.goal) learner.status = "";
+}
+
 function reschedule(learner: Learner, now: number) {
 	// Invalidate queued, unanswered check-ins on a pause or edit. A question
 	// already asked stays available for an unhurried answer.
@@ -54,18 +110,22 @@ function reschedule(learner: Learner, now: number) {
 		finishRequest(learner, "");
 	}
 	const { settings } = learner.state;
-	if (settings.enabled && !(learner.session && learner.consent))
-		throw invalid("args", "Enable delivery in Pidea first.");
+	if (settings.enabled && !learner.consent) throw invalid("args", "Enable delivery in Pidea first.");
 	learner.next = settings.enabled ? nextRun(settings, now) : 0;
 	if (!learner.request) learner.wakeAtMs = learner.next;
 }
 function assign(learner: Learner, now: number, options: PlanOptions) {
 	if (learner.state.pending) return false;
-	const activity = plan(learner.state, now, options)[0];
-	if (!activity) return false;
-	learner.state.pending = { ...activity, id: uuidv7(), question: "", help: "" };
-	learner.lastOpeningDay = today(learner.state.settings, now);
-	return true;
+	const connected = tutors(learner);
+	for (const activity of plan(learner.state, now, options)) {
+		const target = connected.find((item) => item.course === activity.course);
+		if (!target) continue;
+		learner.session = target.session;
+		learner.state.pending = { ...activity, id: uuidv7(), question: "", help: "" };
+		learner.lastOpeningDay = today(learner.state.settings, now);
+		return true;
+	}
+	return false;
 }
 export function schedule(learner: Learner, now: number) {
 	if (!learner.next || learner.next > now || !learner.state.settings.enabled || learner.request) return;
@@ -89,15 +149,26 @@ export function schedule(learner: Learner, now: number) {
 	}
 }
 export function change(learner: Learner, action: Action, now: number) {
+	learner.state.tutors = tutors(learner);
 	learner.state = applyLearnerAction(learner.state, action, now);
 	switch (action.kind) {
-		case "settings":
+		case "settings": {
+			const connected = new Set(
+				tutors(learner)
+					.map((item) => item.course)
+					.filter(Boolean),
+			);
+			const missing = learner.state.courses.some(({ paused, course }) => !paused && !connected.has(course.id));
+			if (learner.state.settings.enabled && (!connected.size || missing))
+				throw invalid("args", "Connect each active course before enabling scheduled lessons.");
 			learner.consent = learner.state.settings.enabled;
 			reschedule(learner, now);
 			break;
+		}
 		case "draft":
 			if (learner.request || learner.state.pending)
 				throw invalid("args", "Finish or skip the current question before drafting a course.");
+			learner.session = tutors(learner).find((item) => !item.course)?.session ?? null;
 			learner.goal = action.goal;
 			request(learner, now);
 			break;
@@ -124,12 +195,16 @@ export function change(learner: Learner, action: Action, now: number) {
 	}
 }
 
-export function respond(learner: Learner, action: Reply, now: number) {
+export function respond(learner: Learner, action: Reply, now: number, course: string) {
 	learner.state = rollDay(learner.state, now);
 	const previous = learner.state.pending;
+	if (!course && (action.kind !== "proposal" || !learner.goal))
+		throw invalid("args", "Use a course tutor for lessons.");
+	if (course && (action.kind === "proposal" || learner.goal || (previous && previous.course !== course)))
+		throw invalid("args", "Finish the current activity in its own tutor first.");
 	switch (action.kind) {
 		case "continue":
-			assign(learner, now, { reviewOnly: action.reviewOnly });
+			assign(learner, now, { course, reviewOnly: action.reviewOnly });
 			return;
 		case "settings":
 			if (action.settings.enabled !== learner.state.settings.enabled)

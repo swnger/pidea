@@ -60,12 +60,13 @@ it("offers tutoring only after private binding and keeps it across worker restar
 				const place = await ctx.get(Workspace, { workspace });
 				await place.setPrivate!({ private: true }, ctx);
 				const profile = await ctx.get(Profile, {});
-				await profile.bind({ session, revision: 0, timeZone: "UTC" }, ctx);
+
 				const course = bundled.find((course) => course.id === "spanish");
 				await profile.change(
-					{ action: JSON.stringify({ kind: "enroll", course, target: 4 }), timeZone: "UTC", revision: 1 },
+					{ action: JSON.stringify({ kind: "enroll", course, target: 4 }), timeZone: "UTC", revision: 0 },
 					ctx,
 				);
+				await profile.bind({ course: "spanish", session, revision: 1, timeZone: "UTC" }, ctx);
 			},
 			context,
 			{ principal },

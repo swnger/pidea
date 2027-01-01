@@ -41,6 +41,7 @@ export type Activity = {
 };
 export type Pending = Activity & { id: string; question: string; help: string };
 export type State = {
+	tutors?: { course: string; session: string }[];
 	settings: Settings;
 	courses: Enrollment[];
 	draft: Course | null;
