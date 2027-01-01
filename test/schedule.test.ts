@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
+import { bundled } from "../engine/courses.ts";
+import { bind, change, finishRequest, newLearner, respond, schedule } from "../server/learning.ts";
+
+const monday = Date.parse("2026-03-02T08:00Z");
+const dayMs = 86_400_000;
+function setup() {
+	const learner = newLearner("ann" as PersonId, "UTC");
+	bind(learner, "tutor" as SessionId, monday - 1);
+	change(learner, { kind: "enroll", course: bundled[0], target: 4 }, monday - 1);
+	change(
+		learner,
+		{ kind: "settings", settings: { ...learner.state.settings, enabled: true, days: [1, 2, 3, 4, 5] } },
+		monday - 1,
+	);
+	return learner;
+}
+
+it("after downtime waits for today’s time, never delivers on a rest day or replays missed work", () => {
+	const learner = setup();
+	schedule(learner, monday + 6 * dayMs);
+	assert.equal(learner.request, "");
+	assert.equal(learner.next, monday + 7 * dayMs);
+	schedule(learner, monday + 14 * dayMs - 1);
+	assert.equal(learner.request, "");
+	schedule(learner, monday + 14 * dayMs);
+	const claim = learner.request;
+	assert.ok(claim);
+	schedule(learner, monday + 14 * dayMs + 1);
+	assert.equal(learner.request, claim);
+	const id = learner.state.pending!.id;
+	respond(learner, { kind: "question", id, question: "Why?", help: "" }, monday + 14 * dayMs + 2);
+	finishRequest(learner, "Delivered");
+	schedule(learner, monday + 28 * dayMs);
+	assert.equal(learner.request, "");
+	assert.equal(learner.state.pending?.id, id);
+	assert.deepEqual(learner.state.courses[0].reviews, {});
+});
+
+it("pause invalidates queued work, not an already asked question; replacement requires new consent", () => {
+	const learner = setup();
+	schedule(learner, monday);
+	const id = learner.state.pending!.id;
+	respond(learner, { kind: "pause", paused: true }, monday);
+	assert.equal(learner.wake, 0);
+	assert.throws(() => respond(learner, { kind: "question", id, question: "Why?", help: "" }, monday));
+	respond(learner, { kind: "pause", paused: false }, monday);
+	schedule(learner, monday + dayMs);
+	const pending = learner.state.pending!;
+	respond(learner, { kind: "question", id: pending.id, question: "Why?", help: "" }, monday + dayMs);
+	bind(learner, "replacement" as SessionId, monday + dayMs);
+	assert.equal(learner.state.pending?.question, "Why?");
+	assert.equal(learner.next, 0);
+	assert.throws(() => respond(learner, { kind: "pause", paused: false }, monday + dayMs));
+});
+
+it("an edit cannot create another proactive lesson after a skip, manual session or stop", () => {
+	for (const kind of ["skip", "stop"] as const) {
+		const learner = setup();
+		change(learner, { kind: "start" }, monday);
+		change(learner, { kind }, monday);
+		change(learner, { kind: "settings", settings: { ...learner.state.settings, time: "09:00" } }, monday);
+		schedule(learner, monday + 3_600_000);
+		assert.equal(learner.request, "");
+		assert.equal(learner.state.pending, null);
+	}
+});
+
+it("never wakes a model for a paused course or a completed budget", () => {
+	const learner = setup();
+	change(learner, { kind: "course", course: bundled[0].id, target: 4, paused: true, focus: "", minutes: 0 }, monday);
+	schedule(learner, monday);
+	assert.equal(learner.request, "");
+	change(
+		learner,
+		{ kind: "course", course: bundled[0].id, target: 4, paused: false, focus: "", minutes: 0 },
+		monday + dayMs,
+	);
+	learner.state.spent = { [bundled[0].id]: 300 };
+	schedule(learner, monday + dayMs);
+	assert.equal(learner.request, "");
+});
