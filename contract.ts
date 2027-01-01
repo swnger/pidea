@@ -1,6 +1,7 @@
 import {
 	bool,
 	int,
+	lit,
 	method,
 	nul,
 	obj,
@@ -19,7 +20,7 @@ export const messages = pideaPlugin.messages({ en: { title: "Pidea" }, de: { tit
 
 // Identity comes from admission, never from a browser parameter or an agent's prompt.
 export const Profile = pideaPlugin.remote("profile", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId }),
@@ -30,6 +31,9 @@ export const Profile = pideaPlugin.remote("profile", {
 		]),
 	},
 	methods: {
+		newChat: method(obj({ role: union([lit("Tutor"), lit("Builder")]), title: str({ max: 2000 }) }), SessionId),
+		archiveChat: method(obj({ session: SessionId })),
+		organize: method(undefined, obj({ moved: int(), skipped: int() })),
 		resetCourse: method(obj({ course: str({ max: 64 }), replacement: union([SessionId, nul()]), revision: int() })),
 		bind: method(obj({ course: str({ max: 64 }), session: SessionId, revision: int(), timeZone: str({ max: 100 }) })),
 		change: method(

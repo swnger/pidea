@@ -21,6 +21,7 @@ import { pideaPlugin } from "./plugin.ts";
 import { assertTutor, type Root } from "./server/access.ts";
 import { deliver, sendDraft, serveDelivery } from "./server/delivery.ts";
 import { bind, change, newLearner, resetCourse, respond } from "./server/learning.ts";
+import { projectFor } from "./server/projects.ts";
 import { bindingFor, tutors } from "./server/sessions.ts";
 import { type Learner, Store, serveStore } from "./server/store.ts";
 import { teachingContext } from "./tutor/context.ts";
@@ -134,6 +135,7 @@ export default defineFacet((host) => {
 			const runtime = scope.registry(ServerRuntime);
 			const row = scope.liveQuery(scope.get(Store, {}).profiles.one, { person }, { first: 1 });
 			return {
+				...projectFor(person, runtime.value.home),
 				snapshot: scope.derive([row], ([{ rows }]) => {
 					const current = rows[0];
 					if (!current) return null;

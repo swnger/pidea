@@ -20,6 +20,7 @@ import {
 	str,
 	union,
 	unknown,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { withDrafts } from "../engine/drafts.ts";
 import type { State } from "../engine/types.ts";
@@ -50,6 +51,11 @@ const Profiles = pideaPlugin.table("profiles", {
 	key: ["person"],
 	indexes: { by_wake: ["wakeAtMs", "person"] },
 });
+const Projects = pideaPlugin.table("projects", {
+	version: 1,
+	columns: { person: PersonId, project: WorkspaceId },
+	key: ["person"],
+});
 const Binding = { session: SessionId, person: PersonId };
 const Bindings = pideaPlugin.table("bindings", { version: 1, columns: Binding, key: ["session"] });
 const Attempt = { id: str(), at: int(), detail: unknown() };
@@ -60,9 +66,11 @@ const Attempts = pideaPlugin.table("attempts", {
 });
 const Who = obj({ person: PersonId });
 export const Store = pideaPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
+		project: method(Who, union([WorkspaceId, nul()])),
+		rememberProject: method(obj({ person: PersonId, project: WorkspaceId })),
 		profiles: queries(ProfileRow, { one: Who, forTutor: obj({ people: arr(PersonId) }), upcoming: obj({}) }),
 		bindings: queries(obj(Binding), { one: obj({ session: SessionId }) }),
 		read: method(Who, union([ProfileRow, nul()])),
@@ -76,10 +84,17 @@ function currentProfile(row: Static<typeof ProfileRow>) {
 }
 export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(Store, (_, self) => {
-		const profiles = self.table(Profiles),
+		const projects = self.table(Projects),
+			profiles = self.table(Profiles),
 			bindings = self.table(Bindings),
 			attempts = self.table(Attempts);
 		return {
+			project: (key, ctx) => self.tx(async (tx) => (await tx.get(projects, key))?.project ?? null, ctx),
+			rememberProject: (row, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(projects, row);
+					return null;
+				}, ctx),
 			profiles: self.queries(
 				profiles,
 				{ map: currentProfile },
@@ -137,6 +152,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					const old = await tx.get(profiles, { person });
 					if (old) for (const session of sessionIds(old as Learner)) tx.delete(bindings, { session });
 					tx.deleteWhere(attempts, (row) => eq(row.person, person));
+					tx.delete(projects, { person });
 					tx.delete(profiles, { person });
 					return null;
 				}, ctx),

@@ -3,6 +3,6 @@
 	"name": "pidea",
 	"version": "0.1.0",
 	"title": "Pidea",
-	"requires": ["pi.harness", "pi.sessions", "pi.transcript", "pi.home"],
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript", "pi.home", "pi.coding"],
 	"description": "Learn a little. Remember more."
 }
