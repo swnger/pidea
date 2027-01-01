@@ -47,7 +47,15 @@ it("previews a course before enrollment and keeps scheduled lessons opt-in on a 
 	render();
 	await page.loaded();
 	await click("Settings");
+	const sunday = page.screen.getByRole("button", { name: "Sun", pressed: true });
+	assert.ok(sunday.querySelector("svg"));
 	await click("Sun");
+	assert.equal(sunday.getAttribute("aria-pressed"), "false");
+	assert.equal(sunday.querySelector("svg"), null);
+	assert.equal(
+		page.screen.getByRole("button", { name: "Sat" }).getBoundingClientRect().top,
+		sunday.getBoundingClientRect().top,
+	);
 	assert.equal(actions.length, 1);
 	await click("Enable scheduled lessons");
 	assert.deepEqual(actions[1], {
@@ -105,6 +113,8 @@ it("opens an unanswered question without another start, then shows assessed prog
 	await page.screen.findByText(state.pending.question);
 	await page.user.click(await page.screen.findByRole("button", { name: "Continue in tutor" }));
 	assert.equal(opens, 1);
+	await page.user.click(page.screen.getByRole("button", { name: "Open tutor" }));
+	assert.equal(opens, 2);
 	state.pending = null;
 	const assessment = "You introduced yourself without a hint.";
 	state.courses[0].skills[skill.id] = { level: 4, assessment, misconception: "", at: Date.now() };

@@ -1,5 +1,5 @@
 import { Button } from "@earendil-works/elanor-react";
-import { ErrorLine } from "@earendil-works/pi-roam/v1/web";
+import { ChatBubbleIcon, ErrorLine } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import { plan, today } from "../engine/plan.ts";
 import type { Enrollment } from "../engine/types.ts";
@@ -48,6 +48,12 @@ export function Pidea(props: Props) {
 							</Button>
 						))}
 					</nav>
+					{props.bound && (
+						<Button hierarchy="secondary" onClick={props.open}>
+							<ChatBubbleIcon aria-hidden="true" />
+							Open tutor
+						</Button>
+					)}
 				</header>
 				<div className={styles.notice} aria-live="polite">
 					{pending && "Saving…"}
@@ -174,7 +180,7 @@ function Today(props: Props & { navigate: Navigate }) {
 				: {
 						title: "Your lesson is open",
 						note: props.status || "Check your private tutor conversation for the opening question.",
-						label: "Open tutor",
+						label: "Continue in tutor",
 						act: open,
 					};
 		if (done)
@@ -188,7 +194,7 @@ function Today(props: Props & { navigate: Navigate }) {
 			return {
 				title: "A little breathing room",
 				note: "Nothing else is planned right now.",
-				label: "Open tutor",
+				label: "Visit conversation",
 				act: open,
 			};
 		const placement = first.kind === "placement";

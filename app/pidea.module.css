@@ -136,14 +136,49 @@
 	margin-top: 0;
 }
 .tabs {
+	margin-inline-start: auto;
 	gap: 0.125rem;
 }
+.studyDays,
 .group {
 	border: none;
 	margin: 0;
 	padding: 0;
 	min-width: 0;
 }
+.studyDays {
+	width: 100%;
+	max-width: 28rem;
+}
+.week {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: clamp(0.18rem, 1cqi, 0.5rem);
+}
+.week button {
+	padding: 0;
+	min-width: 0;
+	height: 3.5rem;
+	width: 100%;
+}
+.day {
+	display: grid;
+	justify-items: center;
+	gap: 0.125rem;
+	font-size: 0.8125rem;
+	line-height: 1.2;
+}
+.day > span {
+	display: grid;
+	place-items: center;
+	height: 1.125rem;
+	font-size: 1.125rem;
+}
+.day svg {
+	width: 1.125rem;
+	height: 1.125rem;
+}
+.studyDays legend,
 .group legend {
 	padding: 0 0 0.45rem;
 }
@@ -171,11 +206,8 @@
 	.fields {
 		grid-template-columns: minmax(0, 1fr);
 	}
-	.sheet header {
-		align-items: flex-start;
-		flex-direction: column;
-	}
 	.tabs {
+		order: 1;
 		width: 100%;
 		justify-content: space-between;
 	}

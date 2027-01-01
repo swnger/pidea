@@ -1,4 +1,5 @@
 import { Button } from "@earendil-works/elanor-react";
+import { CheckIcon } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import { nextRun, validateSettings } from "../engine/plan.ts";
 import type { Enrollment, Settings } from "../engine/types.ts";
@@ -139,9 +140,9 @@ export function Preferences(props: Props) {
 						Use {browserZone}
 					</Button>
 				)}
-				<fieldset className={styles.group}>
+				<fieldset className={styles.studyDays}>
 					<legend>Study days</legend>
-					<div className={styles.actions}>
+					<div className={styles.week}>
 						{weekdays.map((name, index) => {
 							const day = index + 1;
 							const selected = days.includes(day);
@@ -149,12 +150,15 @@ export function Preferences(props: Props) {
 								<Button
 									key={name}
 									aria-pressed={selected}
-									hierarchy={selected ? "secondary" : "tertiary"}
+									hierarchy={selected ? "primary" : "secondary"}
 									onClick={() =>
 										setDays(selected ? days.filter((id) => id !== day) : [...days, day].sort((a, b) => a - b))
 									}
 								>
-									{name}
+									<span className={styles.day}>
+										<span aria-hidden="true">{selected ? <CheckIcon /> : "–"}</span>
+										{name}
+									</span>
 								</Button>
 							);
 						})}
