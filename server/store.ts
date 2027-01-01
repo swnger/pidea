@@ -21,8 +21,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { State } from "../engine/types.ts";
 import { pideaPlugin } from "../plugin.ts";
+import { tutors } from "./sessions.ts";
 
-// Read model and next wake-up live together. History is append-only, never sent to the page.
+// Read model and next wake-up live together. History is private, never sent to the page.
 const Columns = {
 	person: PersonId,
 	revision: int(),
@@ -62,7 +63,7 @@ export const Store = pideaPlugin.local("store", {
 		profiles: queries(ProfileRow, { one: Who, upcoming: obj({}) }),
 		bindings: queries(obj(Binding), { one: obj({ session: SessionId }) }),
 		read: method(Who, union([ProfileRow, nul()])),
-		save: method(obj({ profile: ProfileRow, attempt: opt(obj(Attempt)) }), bool()),
+		save: method(obj({ profile: ProfileRow, attempt: opt(obj(Attempt)), clearCourse: opt(str()) }), bool()),
 		forget: method(Who),
 	},
 });
@@ -92,25 +93,35 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 			),
 			read: ({ person }, ctx) => self.tx(async (tx) => (await tx.get(profiles, { person })) ?? null, ctx),
 			// A revision is a claim: two planners, browsers or assessments cannot both win.
-			save: ({ profile, attempt }, ctx) =>
+			save: ({ profile, attempt, clearCourse }, ctx) =>
 				self.tx(async (tx) => {
-					const { person, session, revision } = profile;
+					const { person, revision } = profile;
 					const old = await tx.get(profiles, { person });
 					if ((old?.revision ?? 0) !== revision) return false;
-					if (session && old?.session !== session && (await tx.get(bindings, { session }))) return false;
-					if (attempt) {
-						if (await tx.get(attempts, { person, id: attempt.id })) return false;
-						tx.put(attempts, { person, ...attempt });
+					const previous = new Set(old ? tutors(old as Learner).map((t) => t.session) : []);
+					const next = new Set(tutors(profile as Learner).map((t) => t.session));
+					// Check every claim before staging any writes: returning false commits the transaction.
+					for (const session of next) {
+						if (!previous.has(session) && (await tx.get(bindings, { session }))) return false;
 					}
-					if (old?.session && old.session !== session) tx.delete(bindings, { session: old.session });
-					if (session && old?.session !== session) tx.put(bindings, { session, person });
+					if (attempt && (await tx.get(attempts, { person, id: attempt.id }))) return false;
+					if (clearCourse !== undefined) {
+						const history = query(Attempts).where((row) => eq(row.person, person));
+						for await (const { id, detail } of tx.rows(attempts, history)) {
+							if ((detail as { activity?: { course?: string } } | null)?.activity?.course === clearCourse)
+								tx.delete(attempts, { person, id });
+						}
+					}
+					if (attempt) tx.put(attempts, { person, ...attempt });
+					for (const session of previous) if (!next.has(session)) tx.delete(bindings, { session });
+					for (const session of next) if (!previous.has(session)) tx.put(bindings, { session, person });
 					tx.put(profiles, { ...profile, revision: revision + 1 });
 					return true;
 				}, ctx),
 			forget: ({ person }, ctx) =>
 				self.tx(async (tx) => {
 					const old = await tx.get(profiles, { person });
-					if (old?.session) tx.delete(bindings, { session: old.session });
+					if (old) for (const { session } of tutors(old as Learner)) tx.delete(bindings, { session });
 					tx.deleteWhere(attempts, (row) => eq(row.person, person));
 					tx.delete(profiles, { person });
 					return null;
