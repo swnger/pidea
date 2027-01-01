@@ -6,7 +6,7 @@
 
 Build an open-source, shareable **Pi Roam plugin**, not a prompt collection, a terminal application or a one-off personal automation. Product name: Pidea. Help a busy learner retain and apply knowledge through short conversations that arrive on their own. System Design is the first course, not a special case. A different learner should be able to study Spanish or economics without changing the engine.
 
-Seb's priorities, in order of what must work together:
+Core design priorities:
 
 - **Proactive delivery in v1.** A scheduled lesson appears in a dedicated Roam tutor conversation without the learner asking to start. A reminder to open a dashboard does not count. Manual practice is useful but not a substitute.
 - **Five minutes by default.** Small enough to do every day. Plan across courses within a daily budget. Protect the learner from backlog, long explanations and excessive questions.
