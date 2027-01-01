@@ -15,10 +15,12 @@ import {
 import { PersonsRemoved, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Profile, Tutor } from "./contract.ts";
 import { rollDay } from "./engine/plan.ts";
+import { pideaPlugin } from "./plugin.ts";
 import { assertTutor, type Root } from "./server/access.ts";
 import { deliver, serveDelivery } from "./server/delivery.ts";
 import { bind, change, newLearner, respond } from "./server/learning.ts";
 import { type Learner, Store, serveStore } from "./server/store.ts";
+import { teachingContext } from "./tutor/context.ts";
 
 function stale() {
 	return invalid("args", "Your learning plan just changed. Please check the latest version.");
@@ -68,24 +70,9 @@ async function tutorCall(root: Root, session: SessionId, person: PersonId | unde
 		if (!(await store.save({ profile: learner, ...(attempt ? { attempt } : {}) }, root))) throw stale();
 	}
 	const state = rollDay(learner.state, now);
-	// No person or session identifiers, FSRS internals, or unrelated course material in tutor context.
-	const courses = state.courses.map(({ course, reviews, ...progress }) => ({
-		...progress,
-		course:
-			state.pending?.course === course.id
-				? course
-				: {
-						id: course.id,
-						title: course.title,
-						goals: course.goals,
-						skills: course.skills.map(({ id, title }) => ({ id, title })),
-					},
-		reviews: Object.fromEntries(Object.entries(reviews).map(([id, { due }]) => [id, { due }])),
-	}));
-	return JSON.stringify({ state: { ...state, courses, draft: state.draft?.title ?? null }, goal: learner.goal });
+	return JSON.stringify(teachingContext({ state, goal: learner.goal }));
 }
 
-import { pideaPlugin } from "./plugin.ts";
 export default defineFacet((host) => {
 	serveStore(host);
 	serveDelivery(host);
@@ -131,6 +118,7 @@ export default defineFacet((host) => {
 			const runtime = scope.registry(ServerRuntime);
 			const row = scope.liveQuery(scope.get(Store, {}).bindings.one, { session }, { first: 1 });
 			return {
+				learner: scope.derive([row], ([{ rows }]) => rows[0]?.person ?? null),
 				bound: scope.derive([row], ([{ rows }]) => rows.length === 1),
 				context: (ctx) =>
 					runtime.value.host.root((root) => tutorCall(root, session, row.value.rows[0]?.person), ctx),

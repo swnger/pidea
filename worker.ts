@@ -1,6 +1,6 @@
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { type ConversationId, defineExtension, section } from "@earendil-works/pi-roam/v1/worker";
+import { conversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationId, defineExtension, hook, section, ToolTask } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Tutor } from "./contract.ts";
 import { pideaPlugin } from "./plugin.ts";
@@ -9,7 +9,7 @@ import { tutorTools } from "./tutor/tools.ts";
 
 export default defineFacet((host) => {
 	contribute(host, pideaPlugin.id("teaching"), (self) => {
-		const { bound } = self.get(Tutor, {});
+		const { bound, learner } = self.get(Tutor, {});
 		const settings = self.registry(SessionSettings);
 		const isTutor = (conversation: ConversationId) => {
 			const current = settings.value;
@@ -21,6 +21,27 @@ export default defineFacet((host) => {
 			name: pideaPlugin.id("tutoring"),
 			sections: [section("pidea", ({ conversationId }) => (isTutor(conversationId) ? teachingPolicy : undefined))],
 			tools: tutorTools(isTutor),
+			// This conversation is only for learning. A scheduled input may prepare a
+			// question or draft, but cannot assess, extend, or change preferences.
+			hooks: [
+				hook(ToolTask, {
+					async beforeTool(call, api, ctx) {
+						if (!isTutor(api.conversationId)) return;
+						if (!call.name.startsWith("pidea__"))
+							return { block: "Use only Pidea tools in the dedicated tutor." };
+						const recent = await api.entries({ order: "descending" }, 40, undefined, ctx);
+						const sender = recent.items.map(inputAuthor).find((author) => author !== undefined);
+						if (sender?.kind === "person" && sender.person === learner.value) return;
+						if (
+							sender?.kind === "plugin" &&
+							sender.plugin === pideaPlugin.name &&
+							["pidea__context", "pidea__question", "pidea__proposal"].includes(call.name)
+						)
+							return;
+						return { block: "Wait for the learner before taking that action." };
+					},
+				}),
+			],
 		});
 		// Withhold the entire extension from unbound sessions. The server still checks every call,
 		// including a call already in flight when the learner changes tutor sessions.

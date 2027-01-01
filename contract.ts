@@ -37,6 +37,6 @@ export const Tutor = pideaPlugin.remote("tutor", {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
-	state: { bound: bool() },
+	state: { bound: bool(), learner: union([PersonId, nul()]) },
 	methods: { context: method(undefined, str()), submit: method(obj({ action: str({ max: 100000 }) }), str()) },
 });

@@ -17,7 +17,7 @@ import { type ConversationId, chord } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Tutor } from "../contract.ts";
 import type { Reply } from "../engine/types.ts";
-import { teachingContext } from "./context.ts";
+import type { teachingContext } from "./context.ts";
 
 const id = described(str(), "The current pending.id from pidea__context.");
 const help = described(str({ max: 500 }), "Cumulative hints and assistance given, empty if unaided.");
@@ -85,7 +85,7 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean) {
 					const tutor = await ctx.get(Tutor, {});
 					return action ? tutor.submit({ action: JSON.stringify(action(args)) }, ctx) : tutor.context(ctx);
 				}, context);
-				const lesson = teachingContext(JSON.parse(result));
+				const lesson: ReturnType<typeof teachingContext> = JSON.parse(result);
 				const { pending, stopped, remainingSeconds } = lesson;
 				const text = JSON.stringify(
 					!action || verb === "continue" ? lesson : { pending, stopped, remainingSeconds },
