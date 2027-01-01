@@ -13,6 +13,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import { Profile, Tutor } from "../contract.ts";
 import { bundled } from "../engine/courses.ts";
 import { initial } from "../engine/plan.ts";
+import { pideaPlugin } from "../plugin.ts";
 import { teachingContext } from "../tutor/context.ts";
 
 it("reports estimated active time across courses, not elapsed time", () => {
@@ -74,6 +75,23 @@ it("offers tutoring only after private binding and keeps it across worker restar
 		const id = plan.pending.id;
 		const question = "How would you greet your neighbor at 9 am?";
 		await ask(agent, "I'm ready.", "question", { id, question, help: "" }, question);
+		// Even a mistaken model cannot skip the pending activity on an unattended turn.
+		const harness = await agent.harness(context);
+		agent.respond([
+			fauxAssistantMessage([fauxToolCall("pidea__skip", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("Waiting.")]),
+		]);
+		const run = await harness.submit(
+			undefined,
+			{
+				text: "Scheduled opening",
+				author: { kind: "plugin", plugin: pideaPlugin.name, name: "Pidea" },
+				requestId: "test-guard",
+			},
+			context,
+		);
+		await (await harness.durable.submission(run, context))!.wait(context);
+		assert.equal(agent.results().at(-1)?.isError, true);
 		await agent.restart(context);
 		await agent.host.root(async (ctx) => {
 			const tutor = await ctx.get(Tutor, {});
