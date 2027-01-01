@@ -26,7 +26,7 @@ function Allocation({ item, dispatch }: { item: Enrollment; dispatch: Props["dis
 	const { course, minutes, paused, target, focus } = item;
 	const [value, setValue] = useState(String(minutes));
 	return (
-		<div className={styles.row}>
+		<div className={styles.allocation}>
 			<Entry numeric label={course.title} value={value} onChange={setValue} />
 			<Button
 				disabled={!/^\d+$/.test(value) || Number(value) > 120 || Number(value) === minutes}

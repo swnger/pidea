@@ -47,6 +47,13 @@ it("previews a course before enrollment and keeps scheduled lessons opt-in on a 
 	render();
 	await page.loaded();
 	await click("Settings");
+	const field = page.screen.getByRole("textbox", { name: bundled[0].title }).getBoundingClientRect();
+	const apply = page.screen.getByRole("button", { name: "Apply" }).getBoundingClientRect();
+	assert.ok(apply.left > field.right);
+	assert.ok(
+		Math.abs(apply.top + apply.height / 2 - field.top - field.height / 2) <= 1,
+		JSON.stringify({ apply, field }),
+	);
 	const sunday = page.screen.getByRole("button", { name: "Sun", pressed: true });
 	assert.ok(sunday.querySelector("svg"));
 	await click("Sun");
