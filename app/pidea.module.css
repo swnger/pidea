@@ -224,3 +224,12 @@
 		flex-basis: 9rem;
 	}
 }
+.picker {
+	order: 2;
+	width: 100%;
+	padding-top: 1rem;
+	border-top: var(--rule);
+}
+.picker strong {
+	flex: 1 1 10rem;
+}

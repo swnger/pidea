@@ -2,17 +2,26 @@ import { Button, Field, Input } from "@earendil-works/elanor-react";
 import type { Action, State } from "../engine/types.ts";
 import styles from "./pidea.module.css";
 
-export type Props = {
-	state: State;
-	status: string;
-	next: number | null;
+type Tutor = {
 	bound: boolean;
-	pending: boolean;
-	error: string;
-	dispatch: (action: Action) => void;
 	open: () => void;
 	bind: () => void;
 };
+
+export type Props = Tutor & {
+	state: State;
+	status: string;
+	next: number | null;
+	pending: boolean;
+	error: string;
+	dispatch: (action: Action) => void;
+	forCourse?: (id: string) => Tutor;
+	resetCourse?: (course: string, kind: "restart" | "delete") => void;
+};
+
+export function tutorFor(props: Props, id: string): Tutor {
+	return props.forCourse?.(id) ?? props;
+}
 
 export function localTime(instantMs: number, timeZone: string) {
 	return new Intl.DateTimeFormat(undefined, {
@@ -25,12 +34,18 @@ export function localTime(instantMs: number, timeZone: string) {
 	}).format(instantMs);
 }
 
-export function Delivery({ state: { settings }, next, status, bound }: Props) {
+export function Delivery(props: Props) {
+	const {
+		state: { settings, courses },
+		next,
+		status,
+	} = props;
+	const missing = courses.some(({ course, paused }) => !paused && !tutorFor(props, course.id).bound);
 	return (
 		<div>
 			<strong>{settings.enabled ? `${settings.time} · ${settings.timeZone}` : "Scheduled lessons are off"}</strong>
 			{settings.enabled && next !== null && <p>Next check-in: {localTime(next, settings.timeZone)}</p>}
-			{!bound && <p>Connect a private tutor to study in Roam.</p>}
+			{missing && <p>Connect a private tutor for each active course in Settings.</p>}
 			{status && <p>{status}</p>}
 		</div>
 	);

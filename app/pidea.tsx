@@ -6,7 +6,7 @@ import type { Enrollment } from "../engine/types.ts";
 import { CourseDetail, NewCourse } from "./courses.tsx";
 import styles from "./pidea.module.css";
 import { Preferences } from "./settings.tsx";
-import { Delivery, type Props } from "./shared.tsx";
+import { Delivery, type Props, tutorFor } from "./shared.tsx";
 
 const tabs = ["Today", "Courses", "Settings"] as const;
 type Page = (typeof tabs)[number] | "New course" | { id: string };
@@ -48,12 +48,7 @@ export function Pidea(props: Props) {
 							</Button>
 						))}
 					</nav>
-					{props.bound && (
-						<Button hierarchy="secondary" onClick={props.open}>
-							<ChatBubbleIcon aria-hidden="true" />
-							Open tutor
-						</Button>
-					)}
+					<TutorPicker {...props} />
 				</header>
 				<div className={styles.notice} aria-live="polite">
 					{pending && "Saving…"}
@@ -74,6 +69,50 @@ export function Pidea(props: Props) {
 				</div>
 			</div>
 		</div>
+	);
+}
+
+function TutorPicker(props: Props) {
+	const { courses } = props.state;
+	const [expanded, setExpanded] = useState(false);
+	const single = courses.length < 2 ? tutorFor(props, courses[0]?.course.id ?? "") : null;
+	if (single && !single.bound) return null;
+	return (
+		<>
+			<Button
+				hierarchy="secondary"
+				disabled={props.pending}
+				aria-expanded={single ? undefined : expanded}
+				onClick={single ? single.open : () => setExpanded(!expanded)}
+			>
+				<ChatBubbleIcon aria-hidden="true" />
+				Open tutor
+			</Button>
+			{!single && expanded && (
+				<fieldset className={`${styles.group} ${styles.picker}`} aria-label="Course tutors">
+					{courses.map(({ course }) => {
+						const tutor = tutorFor(props, course.id);
+						const label = tutor.bound ? "Open" : "Create private tutor";
+						return (
+							<div key={course.id} className={styles.row}>
+								<strong>{course.title}</strong>
+								<Button
+									disabled={props.pending}
+									aria-label={`${label} · ${course.title}`}
+									onClick={() => {
+										setExpanded(false);
+										if (tutor.bound) tutor.open();
+										else tutor.bind();
+									}}
+								>
+									{label}
+								</Button>
+							</div>
+						);
+					})}
+				</fieldset>
+			)}
+		</>
 	);
 }
 
@@ -206,7 +245,7 @@ function Today(props: Props & { navigate: Navigate }) {
 					? "Try recalling this idea before looking back at your notes."
 					: "Explore one idea with your tutor. Ask for a hint whenever you need one.",
 			label: placement ? (selected?.placement ? "Continue placement" : "Start placement") : "Start learning",
-			act: () => dispatch({ kind: "start" }),
+			act: () => dispatch({ kind: "start", course: first.course }),
 		};
 	}
 	const { title, note, label, act } = invitation();

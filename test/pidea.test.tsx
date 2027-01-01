@@ -133,3 +133,81 @@ it("opens an unanswered question without another start, then shows assessed prog
 	assert.equal(page.screen.getAllByText("Not assessed").length, course.skills.length - 1);
 	assert.deepEqual(page.errors, []);
 });
+
+it("routes course tutors independently and confirms resets without changing the schedule", async () => {
+	const page = await componentPage({ as: "owner" });
+	await page.setViewport({ phone: true, width: 360, height: 720 });
+	const state = initial("UTC");
+	const [first, second] = bundled;
+	for (const course of [first, second])
+		state.courses.push({
+			course,
+			target: 4,
+			paused: false,
+			minutes: 0,
+			placement: 0,
+			focus: "",
+			skills: {},
+			reviews: {},
+		});
+	const calls: string[] = [];
+	const actions: Action[] = [];
+	const bound = new Set([first.id]);
+	const render = () =>
+		page.render(
+			<Pidea
+				state={state}
+				status=""
+				next={null}
+				bound
+				pending={false}
+				error=""
+				dispatch={(action) => actions.push(action)}
+				bind={() => assert.fail()}
+				open={() => assert.fail()}
+				forCourse={(id) => ({
+					bound: bound.has(id),
+					bind: () => calls.push(`bind:${id}`),
+					open: () => calls.push(`open:${id}`),
+				})}
+				resetCourse={(id, kind) => calls.push(`${kind}:${id}`)}
+			/>,
+		);
+	render();
+	await page.loaded();
+	const click = async (name: string) => page.user.click(await page.screen.findByRole("button", { name }));
+	await click("Start placement");
+	assert.deepEqual(actions, [{ kind: "start", course: first.id }]);
+	await click("Open tutor");
+	await click(`Open · ${first.title}`);
+	await click("Settings");
+	assert.equal(page.screen.queryByRole("button", { name: "Enable scheduled lessons" }), null);
+	await click("Create private tutor");
+	assert.deepEqual(calls, [`open:${first.id}`, `bind:${second.id}`]);
+	state.courses[1].paused = true;
+	render();
+	await page.loaded();
+	await page.screen.findByRole("button", { name: "Enable scheduled lessons" });
+	await page.user.click(page.screen.getAllByRole("button", { name: "Delete course…" })[1]);
+	await click("Confirm delete");
+	assert.equal(calls.at(-1), `delete:${second.id}`);
+	bound.add(second.id);
+	render();
+	await page.loaded();
+	await click("Courses");
+	await click(`View ${second.title}`);
+	await click("Open course tutor");
+	await click("Restart course…");
+	await click("Cancel");
+	assert.equal(calls.length, 4);
+	assert.equal(calls.at(-1), `open:${second.id}`);
+	await click("Restart course…");
+	await click("Confirm restart");
+	assert.equal(calls.at(-1), `restart:${second.id}`);
+	await click("Courses");
+	await click("New course");
+	await click("Create private tutor");
+	assert.equal(calls.at(-1), "bind:");
+	assert.equal(actions.length, 1);
+	assert.deepEqual(page.errors, []);
+});

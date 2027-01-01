@@ -4,11 +4,13 @@ import { bundled } from "../engine/courses.ts";
 import { plan } from "../engine/plan.ts";
 import type { Course, Enrollment } from "../engine/types.ts";
 import styles from "./pidea.module.css";
-import { Entry, localTime, type Props, Target } from "./shared.tsx";
+import { Entry, localTime, type Props, Target, tutorFor } from "./shared.tsx";
 
 type CoursePage = Props & { back: () => void };
 
-export function NewCourse({ state, dispatch, back, bound, bind, today }: CoursePage & { today: () => void }) {
+export function NewCourse(props: CoursePage & { today: () => void }) {
+	const { state, dispatch, back, today } = props;
+	const { bound, bind, open } = tutorFor(props, "");
 	const [choice, choose] = useState<Course | null>(null);
 	const [goal, editGoal] = useState("");
 	const [target, setTarget] = useState(4);
@@ -39,8 +41,7 @@ export function NewCourse({ state, dispatch, back, bound, bind, today }: CourseP
 					<section>
 						<h2>Build your own</h2>
 						<p>
-							Your tutor can draft a course in your private conversation. Come back here to review it before
-							enrolling.
+							Draft a course in a separate private conversation. Come back here to review it before enrolling.
 						</p>
 						<Field.Root>
 							<Field.Label>Tell your tutor your goal</Field.Label>
@@ -54,13 +55,18 @@ export function NewCourse({ state, dispatch, back, bound, bind, today }: CourseP
 							/>
 						</Field.Root>
 						{bound ? (
-							<Button
-								hierarchy="primary"
-								disabled={!goal.trim()}
-								onClick={() => dispatch({ kind: "draft", goal: goal.trim() })}
-							>
-								Draft with tutor
-							</Button>
+							<div className={styles.actions}>
+								<Button
+									hierarchy="primary"
+									disabled={!goal.trim()}
+									onClick={() => dispatch({ kind: "draft", goal: goal.trim() })}
+								>
+									Draft with tutor
+								</Button>
+								<Button hierarchy="tertiary" onClick={open}>
+									Open drafting tutor
+								</Button>
+							</div>
 						) : (
 							<Button onClick={bind}>Create private tutor</Button>
 						)}
@@ -70,9 +76,14 @@ export function NewCourse({ state, dispatch, back, bound, bind, today }: CourseP
 				<>
 					<h1>{course.title}</h1>
 					<p>This course is in your library. Start from Today whenever you’re ready.</p>
-					<Button hierarchy="primary" onClick={today}>
-						Go to Today
-					</Button>
+					<div className={styles.actions}>
+						{!tutorFor(props, course.id).bound && (
+							<Button hierarchy="primary" onClick={tutorFor(props, course.id).bind}>
+								Create private tutor
+							</Button>
+						)}
+						<Button onClick={today}>Go to Today</Button>
+					</div>
 				</>
 			) : (
 				<>
@@ -159,15 +170,9 @@ function CoursePreferences({ enrollment, dispatch }: { enrollment: Enrollment; d
 	);
 }
 
-export function CourseDetail({
-	enrollment,
-	back,
-	bound,
-	bind,
-	state,
-	dispatch,
-	open,
-}: CoursePage & { enrollment: Enrollment }) {
+export function CourseDetail(props: CoursePage & { enrollment: Enrollment }) {
+	const { enrollment, back, state, dispatch } = props;
+	const { bound, bind, open } = tutorFor(props, enrollment.course.id);
 	const { course, paused, target, minutes, placement, skills, reviews, focus } = enrollment;
 	const hasTime = !paused && plan(state, Date.now(), { course: course.id }).length > 0;
 	const selected = course.skills.find((skill) => skill.id === focus);
@@ -194,22 +199,29 @@ export function CourseDetail({
 				<h1>{course.title}</h1>
 				<p>{selected ? `Current focus: ${selected.title}` : course.goals[0]}</p>
 				<div className={styles.actions}>
-					{!paused &&
-						(!bound ? (
-							<Button hierarchy="primary" onClick={bind}>
-								Create private tutor
-							</Button>
-						) : state.pending ? (
-							<Button hierarchy="primary" onClick={open}>
-								Open current lesson
-							</Button>
-						) : !hasTime ? (
-							<p>No more practice planned for this course today.</p>
-						) : (
-							<Button hierarchy="primary" onClick={() => dispatch({ kind: "start", course: course.id })}>
-								{placement >= 0 ? "Continue placement" : "Continue learning"}
-							</Button>
-						))}
+					{!bound ? (
+						<Button hierarchy="primary" onClick={bind}>
+							Create private tutor
+						</Button>
+					) : state.pending?.course === course.id ? (
+						<Button hierarchy="primary" onClick={open}>
+							Open current lesson
+						</Button>
+					) : (
+						<>
+							{!paused &&
+								(state.pending ? (
+									<p>Finish the current lesson in Today before starting another.</p>
+								) : !hasTime ? (
+									<p>No more practice planned for this course today.</p>
+								) : (
+									<Button hierarchy="primary" onClick={() => dispatch({ kind: "start", course: course.id })}>
+										{placement >= 0 ? "Continue placement" : "Continue learning"}
+									</Button>
+								))}
+							<Button onClick={open}>Open course tutor</Button>
+						</>
+					)}
 					<Button hierarchy={paused ? "primary" : "tertiary"} onClick={() => change({ paused: !paused })}>
 						{paused ? "Resume course" : "Pause course"}
 					</Button>
@@ -296,6 +308,53 @@ export function CourseDetail({
 				</section>
 			)}
 			<CoursePreferences key={`${minutes}:${target}`} enrollment={enrollment} dispatch={dispatch} />
+			{props.resetCourse && (
+				<section>
+					<h2>Manage course</h2>
+					<CourseReset course={course} reset={props.resetCourse} />
+				</section>
+			)}
 		</>
+	);
+}
+
+export function CourseReset({ course, reset }: { course: Course; reset: NonNullable<Props["resetCourse"]> }) {
+	const [kind, confirm] = useState<"restart" | "delete" | null>(null);
+	if (!kind)
+		return (
+			<div className={styles.actions}>
+				<Button hierarchy="tertiary" onClick={() => confirm("restart")}>
+					Restart course…
+				</Button>
+				<Button hierarchy="tertiary" onClick={() => confirm("delete")}>
+					Delete course…
+				</Button>
+			</div>
+		);
+	const restart = kind === "restart";
+	return (
+		<div>
+			<strong>
+				{restart ? "Restart" : "Delete"} {course.title}?
+			</strong>
+			<p>
+				This archives the previous tutor conversation and permanently clears this course’s attempts and progress.{" "}
+				{restart
+					? "You’ll get a new tutor and keep your learning goal, allocation and pause setting."
+					: "This removes the course from your library."}{" "}
+				Your shared daily budget and schedule won’t change.
+			</p>
+			<div className={styles.actions}>
+				<Button onClick={() => confirm(null)}>Cancel</Button>
+				<Button
+					onClick={() => {
+						confirm(null);
+						reset(course.id, kind);
+					}}
+				>
+					Confirm {kind}
+				</Button>
+			</div>
+		</div>
 	);
 }

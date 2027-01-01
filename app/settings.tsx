@@ -3,8 +3,9 @@ import { CheckIcon } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import { nextRun, validateSettings } from "../engine/plan.ts";
 import type { Enrollment, Settings } from "../engine/types.ts";
+import { CourseReset } from "./courses.tsx";
 import styles from "./pidea.module.css";
-import { Delivery, Entry, localTime, type Props } from "./shared.tsx";
+import { Delivery, Entry, localTime, type Props, tutorFor } from "./shared.tsx";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -40,11 +41,16 @@ function Allocation({ item, dispatch }: { item: Enrollment; dispatch: Props["dis
 	);
 }
 
-function Tutor({ bound, bind, open }: Props) {
+function Tutor(props: Props & { item: Enrollment }) {
+	const { course, paused } = props.item;
+	const { bound, bind, open } = tutorFor(props, course.id);
 	const [replace, setReplace] = useState(false);
 	return (
-		<section>
-			<h2>Private conversation</h2>
+		<fieldset className={styles.group} aria-label={course.title}>
+			<h3>
+				{course.title}
+				{paused ? " · Paused" : ""}
+			</h3>
 			{!bound ? (
 				<Button onClick={bind}>Create private tutor</Button>
 			) : replace ? (
@@ -69,13 +75,14 @@ function Tutor({ bound, bind, open }: Props) {
 				</>
 			) : (
 				<div className={styles.actions}>
-					<Button onClick={open}>Open Pidea · Tutor</Button>
+					<Button onClick={open}>Open course tutor</Button>
 					<Button hierarchy="tertiary" onClick={() => setReplace(true)}>
 						Replace tutor…
 					</Button>
 				</div>
 			)}
-		</section>
+			{props.resetCourse && <CourseReset course={course} reset={props.resetCourse} />}
+		</fieldset>
 	);
 }
 
@@ -83,7 +90,6 @@ export function Preferences(props: Props) {
 	const {
 		state: { courses, settings },
 		dispatch,
-		bound,
 	} = props;
 	const zoneList = useId();
 	const [minutes, setMinutes] = useState(String(settings.minutes));
@@ -109,6 +115,7 @@ export function Preferences(props: Props) {
 		candidate !== null;
 	const save = (enabled: boolean) => dispatch({ kind: "settings", settings: { ...draft, enabled } });
 	const active = courses.filter((item) => !item.paused);
+	const ready = active.length > 0 && active.every(({ course }) => tutorFor(props, course.id).bound);
 	return (
 		<>
 			<h1>Settings</h1>
@@ -170,13 +177,11 @@ export function Preferences(props: Props) {
 						: `Next available time: ${candidate} · ${draft.timeZone}`}
 				</div>
 				<p>
-					Scheduled lessons let your Roam model ask a question in Pidea · Tutor without a message from you. Roam
-					must be running. Your model provider may charge for each lesson. We’ll wait if you already have a
-					question.
+					Scheduled lessons let your Roam model ask a question in a course’s private conversation without a message
+					from you. Roam must be running. Your model provider may charge for each lesson. We’ll wait if you already
+					have a question.
 				</p>
-				{!settings.enabled && (!bound || !active.length) && (
-					<p>Connect a tutor and have an active course to enable delivery.</p>
-				)}
+				{!settings.enabled && !active.length && <p>Enroll in or resume a course to enable delivery.</p>}
 				<div className={styles.actions}>
 					<Button
 						hierarchy={settings.enabled ? "primary" : "secondary"}
@@ -185,14 +190,21 @@ export function Preferences(props: Props) {
 					>
 						{settings.enabled ? "Save schedule" : "Save with delivery off"}
 					</Button>
-					{!settings.enabled && bound && active.length > 0 && (
+					{!settings.enabled && ready && (
 						<Button hierarchy="primary" disabled={!valid} onClick={() => save(true)}>
 							Enable scheduled lessons
 						</Button>
 					)}
 				</div>
 			</section>
-			<Tutor {...props} />
+			{courses.length > 0 && (
+				<section>
+					<h2>Course tutors</h2>
+					{courses.map((item) => (
+						<Tutor key={item.course.id} {...props} item={item} />
+					))}
+				</section>
+			)}
 			{active.length > 0 && (
 				<section>
 					<h2>Course allocations</h2>
