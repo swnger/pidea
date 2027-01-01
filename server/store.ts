@@ -24,7 +24,7 @@ import {
 import { withDrafts } from "../engine/drafts.ts";
 import type { State } from "../engine/types.ts";
 import { pideaPlugin } from "../plugin.ts";
-import { tutors } from "./sessions.ts";
+import { sessionIds } from "./sessions.ts";
 
 // Read model and next wake-up live together. History is private, never sent to the page.
 const Columns = {
@@ -110,8 +110,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					const { person, revision } = profile;
 					const old = await tx.get(profiles, { person });
 					if ((old?.revision ?? 0) !== revision) return false;
-					const previous = new Set(old ? tutors(old as Learner).map((t) => t.session) : []);
-					const next = new Set(tutors(profile as Learner).map((t) => t.session));
+					const previous = new Set(old ? sessionIds(old as Learner) : []);
+					const sessions = sessionIds(profile as Learner);
+					const next = new Set(sessions);
+					if (next.size !== sessions.length) return false;
 					// Check every claim before staging any writes: returning false commits the transaction.
 					for (const session of next) {
 						if (!previous.has(session) && (await tx.get(bindings, { session }))) return false;
@@ -133,7 +135,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 			forget: ({ person }, ctx) =>
 				self.tx(async (tx) => {
 					const old = await tx.get(profiles, { person });
-					if (old) for (const { session } of tutors(old as Learner)) tx.delete(bindings, { session });
+					if (old) for (const session of sessionIds(old as Learner)) tx.delete(bindings, { session });
 					tx.deleteWhere(attempts, (row) => eq(row.person, person));
 					tx.delete(profiles, { person });
 					return null;

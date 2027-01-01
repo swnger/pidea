@@ -34,12 +34,6 @@ const attempt = obj({
 const slug = described(str({ max: 64 }), "Unique lowercase hyphenated slug starting with a letter.");
 const title = str({ max: 120 });
 const curriculum = obj({
-	draftId: opt(
-		described(
-			str({ max: 64 }),
-			"Exact draftId from the request or context. Omit only for a new course started directly in chat.",
-		),
-	),
 	id: slug,
 	title,
 	goals: arr(str({ max: 500 })),
@@ -91,6 +85,7 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 					const tutor = await ctx.get(Tutor, {});
 					return action ? tutor.submit({ action: JSON.stringify(action(args)) }, ctx) : tutor.context(ctx);
 				}, context);
+				if (role === "builder") return { output: [{ type: "text", text: result }] };
 				const lesson: ReturnType<typeof teachingContext> = JSON.parse(result);
 				const { pending, stopped, remainingSeconds } = lesson;
 				const text = JSON.stringify(
@@ -103,7 +98,7 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 	const contextTool = tool(
 		"context",
 		role === "builder"
-			? "Read the draft list, including draft IDs, titles and goals."
+			? "Read this draft’s goal and existing curriculum."
 			: "Read the assigned activity, settings, skill map, budget and review dates. Times in epoch milliseconds.",
 		obj({}),
 	);
@@ -114,9 +109,9 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 				"proposal",
 				"Save a curriculum draft for learner approval, not enrollment. Use 4–10 skills and a few concepts each.",
 				curriculum,
-				({ draftId, ...course }) => ({
+				(course) => ({
 					kind: "proposal",
-					...(draftId ? { draftId } : {}),
+
 					course: { ...course, schemaVersion: 1, revision: 1 },
 				}),
 			),

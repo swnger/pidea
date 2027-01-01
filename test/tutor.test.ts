@@ -15,6 +15,8 @@ import { Profile, Tutor } from "../contract.ts";
 import { bundled } from "../engine/courses.ts";
 import { initial } from "../engine/plan.ts";
 import { pideaPlugin } from "../plugin.ts";
+import { newLearner } from "../server/learning.ts";
+import { Store } from "../server/store.ts";
 import { teachingContext } from "../tutor/context.ts";
 
 it("reports estimated active time across courses, not elapsed time", () => {
@@ -137,6 +139,11 @@ it("uses normal Roam shell access for builder research, but not for a course tut
 	const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);
 	try {
 		const principal = await owner(server, context);
+		const learner = newLearner(principal.person, "UTC");
+		learner.state.drafts = [{ id: "existing", goal: "Learn Spanish", course: null }];
+		await server.host.root(async (ctx) => {
+			assert.ok(await (await ctx.get(Store, {})).save({ profile: learner }, ctx));
+		}, context);
 		for (const course of ["", bundled[0].id]) {
 			const agent = await testHarness(server, { plugins, settings: "agent thing" }, context);
 			try {
@@ -152,11 +159,21 @@ it("uses normal Roam shell access for builder research, but not for a course tut
 								{
 									action: JSON.stringify({ kind: "enroll", course: bundled[0], target: 4 }),
 									timeZone,
-									revision: 2,
+									revision: 3,
 								},
 								ctx,
 							);
-						await profile.bind({ course, session, timeZone, revision: course ? 3 : 0 }, ctx);
+						if (course) await profile.bind({ course, session, timeZone, revision: 4 }, ctx);
+						else
+							await profile.change(
+								{
+									action: JSON.stringify({ kind: "openBuilder", draftId: "existing" }),
+									created: session,
+									timeZone,
+									revision: 1,
+								},
+								ctx,
+							);
 					},
 					context,
 					{ principal },

@@ -3,7 +3,7 @@ import { findDraft, startDraft } from "../engine/drafts.ts";
 import { applyLearnerAction, applyTutorAction, initial, nextRun, plan, today } from "../engine/index.ts";
 import { type PlanOptions, rollDay } from "../engine/plan.ts";
 import type { Action, Reply } from "../engine/types.ts";
-import { tutors } from "./sessions.ts";
+import { sessionIds, tutors } from "./sessions.ts";
 import type { Learner } from "./store.ts";
 
 export function newLearner(person: PersonId, timeZone: string): Learner {
@@ -40,9 +40,8 @@ function request(learner: Learner, now: number) {
 	learner.status = "Waiting for your tutor. If interrupted, check the conversation before trying again.";
 }
 function replaceTutor(learner: Learner, course: string, session: SessionId | null) {
-	const previous = tutors(learner);
-	if (session && previous.some((item) => item.session === session))
-		throw invalid("args", "Create a fresh tutor for this course.");
+	const previous = tutors(learner).filter((item) => item.course);
+	if (session && sessionIds(learner).includes(session)) throw invalid("args", "Create a fresh tutor for this course.");
 	const remaining = previous.filter((item) => item.course !== course);
 	if (session) remaining.push({ course, session });
 	learner.state.tutors = remaining;
@@ -57,7 +56,7 @@ function replaceTutor(learner: Learner, course: string, session: SessionId | nul
 }
 
 export function bind(learner: Learner, session: SessionId, now: number, course: string) {
-	if (course && !learner.state.courses.some((item) => item.course.id === course))
+	if (!learner.state.courses.some((item) => item.course.id === course))
 		throw invalid("args", "Choose an enrolled course.");
 	const replacing = tutors(learner).some((item) => item.course === course);
 	replaceTutor(learner, course, session);
@@ -67,7 +66,7 @@ export function bind(learner: Learner, session: SessionId, now: number, course: 
 		learner.next = 0;
 		if (!learner.request) learner.wakeAtMs = 0;
 	}
-	const resume = learner.state.pending?.course === course || (!course && !!learner.goal);
+	const resume = learner.state.pending?.course === course;
 	if (resume || !learner.request)
 		finishRequest(learner, "Tutor connected. Choose a model in the session if no default is configured.");
 	if (resume) request(learner, now);
@@ -149,8 +148,10 @@ export function schedule(learner: Learner, now: number) {
 		learner.scheduled = true;
 	}
 }
-export function change(learner: Learner, action: Action, now: number) {
-	learner.state.tutors = tutors(learner);
+export function change(learner: Learner, action: Action, now: number, created?: SessionId) {
+	if (created && sessionIds(learner).includes(created)) throw invalid("args", "Create a fresh private session.");
+	const approved = action.kind === "enrollDraft" ? findDraft(learner.state, action.draftId).course : null;
+	learner.state.tutors = tutors(learner).filter((item) => item.course);
 	learner.state = applyLearnerAction(learner.state, action, now);
 	switch (action.kind) {
 		case "settings": {
@@ -166,18 +167,29 @@ export function change(learner: Learner, action: Action, now: number) {
 			reschedule(learner, now);
 			break;
 		}
+		case "openBuilder": {
+			const draft = findDraft(learner.state, action.draftId);
+			if (!created || draft.builder) throw invalid("args", "This draft needs exactly one private builder.");
+			draft.builder = created;
+			return;
+		}
 		case "draft": {
-			// A user can queue research while another draft or a lesson is open.
-			// Builder inputs don't occupy the daily lesson's single delivery slot.
-			const session = tutors(learner).find((item) => !item.course)?.session;
-			if (!session) throw invalid("args", "Connect the Course Builder first.");
 			const requestId = uuidv7();
 			const draft =
 				action.draftId === undefined
 					? startDraft(learner.state, requestId, action.goal)
 					: findDraft(learner.state, action.draftId);
-			if (action.draftId === undefined) learner.state.drafts = [...learner.state.drafts, draft];
+			if (created && draft.builder) throw invalid("args", "This draft already has a builder.");
+			const session = created ?? (draft.builder as SessionId | undefined);
+			if (!session) throw invalid("args", "Create a private builder for this draft.");
+			draft.builder = session;
+			if (action.draftId === undefined) learner.state.drafts.push(draft);
 			return { session, requestId, draft, goal: action.goal };
+		}
+		case "enrollDraft": {
+			if (!created || !approved) throw invalid("args", "Create a fresh tutor to enroll.");
+			bind(learner, created, now, approved.id);
+			return;
 		}
 		case "discard":
 			return;
@@ -195,7 +207,6 @@ export function change(learner: Learner, action: Action, now: number) {
 			if (!learner.state.pending && !learner.goal) finishRequest(learner, "");
 			break;
 		case "extend":
-		case "enrollDraft":
 		case "enroll":
 			if (!learner.request) learner.status = "";
 			break;
@@ -207,8 +218,7 @@ export function change(learner: Learner, action: Action, now: number) {
 export function respond(learner: Learner, action: Reply, now: number, course: string) {
 	learner.state = rollDay(learner.state, now);
 	const previous = learner.state.pending;
-	if (!course && action.kind !== "proposal") throw invalid("args", "Use a course tutor for lessons.");
-	if (course && (action.kind === "proposal" || learner.goal || (previous && previous.course !== course)))
+	if (!course || action.kind === "proposal" || learner.goal || (previous && previous.course !== course))
 		throw invalid("args", "Finish the current activity in its own tutor first.");
 	switch (action.kind) {
 		case "continue":
@@ -233,13 +243,6 @@ export function respond(learner: Learner, action: Reply, now: number, course: st
 				learner.status = "Question saved. Checking delivery…";
 				learner.wakeAtMs = Math.min(learner.wakeAtMs, now + 15_000);
 			}
-			break;
-		case "proposal":
-			// A chat-initiated revision has no delivery claim. Do not clear an
-			// unrelated course’s pending check-in when saving the revised draft.
-			if (!learner.goal) return;
-			learner.goal = "";
-			finishRequest(learner, "Your course draft is ready to preview.");
 			break;
 		case "skip":
 		case "stop":

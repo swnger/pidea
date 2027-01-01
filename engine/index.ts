@@ -73,6 +73,9 @@ export function applyLearnerAction(previous: State, action: Action, now: number)
 			return { ...state, pending: null, stopped: true };
 		case "extend":
 			return { ...state, stopped: false, extraSeconds: (state.extraSeconds ?? 0) + state.settings.minutes * 60 };
+		case "openBuilder":
+			findDraft(state, action.draftId);
+			return state;
 		case "discard":
 			findDraft(state, action.draftId);
 			return { ...state, drafts: state.drafts.filter((item) => item.id !== action.draftId) };

@@ -4,6 +4,7 @@ import {
 	method,
 	nul,
 	obj,
+	opt,
 	PersonId,
 	Server,
 	SessionId,
@@ -18,7 +19,7 @@ export const messages = pideaPlugin.messages({ en: { title: "Pidea" }, de: { tit
 
 // Identity comes from admission, never from a browser parameter or an agent's prompt.
 export const Profile = pideaPlugin.remote("profile", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId }),
@@ -31,7 +32,9 @@ export const Profile = pideaPlugin.remote("profile", {
 	methods: {
 		resetCourse: method(obj({ course: str({ max: 64 }), replacement: union([SessionId, nul()]), revision: int() })),
 		bind: method(obj({ course: str({ max: 64 }), session: SessionId, revision: int(), timeZone: str({ max: 100 }) })),
-		change: method(obj({ action: str({ max: 100000 }), timeZone: str({ max: 100 }), revision: int() })),
+		change: method(
+			obj({ created: opt(SessionId), action: str({ max: 100000 }), timeZone: str({ max: 100 }), revision: int() }),
+		),
 	},
 });
 export const Tutor = pideaPlugin.remote("tutor", {

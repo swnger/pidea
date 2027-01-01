@@ -40,7 +40,7 @@ export type Activity = {
 	seconds: number;
 };
 export type Pending = Activity & { id: string; question: string; help: string };
-export type CourseDraft = { id: string; goal: string; course: Course | null };
+export type CourseDraft = { builder?: string; id: string; goal: string; course: Course | null };
 export type State = {
 	tutors?: { course: string; session: string }[];
 	settings: Settings;
@@ -60,6 +60,7 @@ export type Action =
 	| { kind: "skip" | "stop" | "extend" }
 	| { kind: "start"; course?: string; skill?: string; reviewOnly?: boolean }
 	| { kind: "discard"; draftId: string }
+	| { kind: "openBuilder"; draftId: string }
 	| { kind: "draft"; goal: string; draftId?: string };
 export type Assessment = {
 	id: string;

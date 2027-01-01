@@ -256,62 +256,62 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 	}
 });
 
-it("queues two requests in one native builder and accepts independent proposals in reverse order", async () => {
+it("separates builders, saves concurrent proposals and rejects the retired builder after enrollment", async () => {
 	const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);
 	try {
 		const principal = await owner(server, context);
 		const create = await privateSessions(() => server, ["Researching one.", "Researching two."]);
-		const session = await create();
-		const timeZone = "UTC";
+		const builders = [await create(), await create()];
 		const goals = ["Explain inflation", "Read a map"];
-		await server.host.root(
-			async (ctx) => {
-				const profile = await ctx.get(Profile, {});
-				await profile.bind({ session, course: "", timeZone, revision: 0 }, ctx);
-				for (const [index, goal] of goals.entries())
-					await profile.change(
-						{ action: JSON.stringify({ kind: "draft", goal }), timeZone, revision: index + 1 },
+		const edit = (action: unknown, revision: number, created?: SessionId) =>
+			server.host.root(
+				async (ctx) =>
+					(await ctx.get(Profile, {})).change(
+						{ action: JSON.stringify(action), timeZone: "UTC", revision, ...(created ? { created } : {}) },
 						ctx,
+					),
+				context,
+				{ principal },
+			);
+		for (const [index, goal] of goals.entries()) await edit({ kind: "draft", goal }, index, builders[index]);
+		const snapshot = () =>
+			server.host.root(async (ctx) => (await ctx.get(Profile, {})).snapshot.value!.state as State, context, {
+				principal,
+			});
+		const call = (session: SessionId, action?: unknown) =>
+			server.host.root(
+				async (ctx) => {
+					const tutor = await ctx.get(Tutor, {});
+					return JSON.parse(
+						action ? await tutor.submit({ action: JSON.stringify(action) }, ctx) : await tutor.context(ctx),
 					);
-			},
-			context,
-			{ principal },
+				},
+				context,
+				{ principal: { kind: "worker", session } },
+			);
+		const { drafts } = await snapshot();
+		assert.deepEqual(
+			drafts.map((item) => item.builder),
+			builders,
 		);
-		await server.host.root(
-			async (ctx) => {
-				const tutor = await ctx.get(Tutor, {});
-				const { drafts } = JSON.parse(await tutor.context(ctx));
-				assert.deepEqual(
-					drafts.map((item: { goal: string }) => item.goal),
-					goals,
-				);
-				for (const index of [1, 0])
-					await tutor.submit(
-						{
-							action: JSON.stringify({
-								kind: "proposal",
-								draftId: drafts[index].draftId,
-								course: bundled[index],
-							}),
-						},
-						ctx,
-					);
-			},
-			context,
-			{ principal: { kind: "worker", session } },
+		for (const [index, session] of builders.entries())
+			assert.deepEqual(await call(session), { goal: goals[index], course: null });
+		await assert.rejects(call(builders[0], { kind: "proposal", draftId: drafts[1].id, course: bundled[0] }));
+		await Promise.all(builders.map((session, index) => call(session, { kind: "proposal", course: bundled[index] })));
+		assert.deepEqual(
+			(await snapshot()).drafts.map((item) => item.course),
+			bundled,
 		);
-		await server.host.root(
-			async (ctx) => {
-				const profile = await ctx.get(Profile, {});
-				const state = profile.snapshot.value!.state as State;
-				assert.deepEqual(
-					state.drafts.map((item) => item.course),
-					bundled,
-				);
-			},
-			context,
-			{ principal },
-		);
+		const enroll = { kind: "enrollDraft", draftId: drafts[0].id, target: 4 };
+		await assert.rejects(edit(enroll, 4, builders[0]));
+		const tutor = await create();
+		await edit(enroll, 4, tutor);
+		await assert.rejects(call(builders[0]));
+		assert.equal((await call(tutor)).courses[0].id, bundled[0].id);
+		assert.deepEqual((await call(builders[1])).course, bundled[1]);
+		await edit({ kind: "discard", draftId: drafts[1].id }, 5);
+		await assert.rejects(call(builders[1]));
+		assert.deepEqual((await snapshot()).drafts, []);
 		assert.deepEqual(server.errors, []);
 	} finally {
 		await server.close(context);

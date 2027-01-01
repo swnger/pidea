@@ -14,13 +14,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { PersonsRemoved, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Profile, Tutor } from "./contract.ts";
+import { saveProposal } from "./engine/drafts.ts";
 import { rollDay } from "./engine/plan.ts";
 import type { State } from "./engine/types.ts";
 import { pideaPlugin } from "./plugin.ts";
 import { assertTutor, type Root } from "./server/access.ts";
 import { deliver, sendDraft, serveDelivery } from "./server/delivery.ts";
 import { bind, change, newLearner, resetCourse, respond } from "./server/learning.ts";
-import { tutors } from "./server/sessions.ts";
+import { bindingFor, tutors } from "./server/sessions.ts";
 import { type Learner, Store, serveStore } from "./server/store.ts";
 import { teachingContext } from "./tutor/context.ts";
 
@@ -44,7 +45,7 @@ async function editProfile(
 	edit:
 		| { course: string; replacement: SessionId | null }
 		| { course: string; session: SessionId }
-		| { action: string },
+		| { action: string; created?: SessionId },
 ) {
 	const store = await root.get(Store, {});
 	const learner =
@@ -61,7 +62,8 @@ async function editProfile(
 		bind(learner, session, epochNow(), edit.course);
 	} else {
 		const action = validate(() => JSON.parse(edit.action));
-		draftRequest = validate(() => change(learner, action, epochNow()));
+		if (edit.created) await assertTutor(root, person, edit.created);
+		draftRequest = validate(() => change(learner, action, epochNow(), edit.created));
 		if (learner.state.settings.enabled && action.kind === "settings") {
 			for (const { session, course } of tutors(learner))
 				if (learner.state.courses.some((item) => item.course.id === course && !item.paused))
@@ -77,30 +79,41 @@ async function editProfile(
 async function tutorCall(root: Root, session: SessionId, person: PersonId | undefined, action?: string) {
 	if (!person) throw forbidden("Not a Pidea tutor.");
 	const store = await root.get(Store, {});
-	const learner = structuredClone(await store.read({ person }, root)) as Learner | null;
-	const binding = learner && tutors(learner).find((item) => item.session === session);
-	if (!learner || !binding) throw forbidden("Not a Pidea tutor.");
 	await assertTutor(root, person, session);
-	const now = epochNow();
-	if (action !== undefined) {
-		const attempt = validate(() => respond(learner, JSON.parse(action), now, binding.course));
-		if (!(await store.save({ profile: learner, ...(attempt ? { attempt } : {}) }, root))) throw stale();
+	const submitted = action === undefined ? undefined : validate(() => JSON.parse(action));
+	// Independent builders can finish at the same time. Retry a proposal
+	// against the latest profile only while its own draft remains unchanged.
+	let original: string | undefined;
+	for (let retry = 0; retry < 3; retry++) {
+		const learner = structuredClone(await store.read({ person }, root)) as Learner | null;
+		const binding = learner && bindingFor(learner, session);
+		if (!learner || !binding) throw forbidden("Not a Pidea tutor.");
+		if (binding.kind === "builder") {
+			const { id, goal, course } = binding.draft;
+			if (action === undefined) return JSON.stringify({ goal, course });
+			if (submitted?.kind !== "proposal" || (submitted.draftId !== undefined && submitted.draftId !== id))
+				throw forbidden("A builder can only revise its own draft.");
+			const fingerprint = JSON.stringify(binding.draft);
+			if (original !== undefined && original !== fingerprint) throw stale();
+			original = fingerprint;
+			learner.state = validate(() => saveProposal(learner.state, submitted.course, id));
+			if (await store.save({ profile: learner }, root)) return JSON.stringify({ saved: true });
+			continue;
+		}
+		const now = epochNow();
+		if (action !== undefined) {
+			const attempt = validate(() => respond(learner, submitted, now, binding.course));
+			if (!(await store.save({ profile: learner, ...(attempt ? { attempt } : {}) }, root))) throw stale();
+		}
+		const state = rollDay(learner.state, now);
+		const scoped = {
+			...state,
+			courses: state.courses.filter((item) => item.course.id === binding.course),
+			pending: state.pending?.course === binding.course ? state.pending : null,
+		};
+		return JSON.stringify(teachingContext({ state: scoped }));
 	}
-	const state = rollDay(learner.state, now);
-	const scoped = {
-		...state,
-		courses: state.courses.filter((item) => item.course.id === binding.course),
-		pending: state.pending?.course === binding.course ? state.pending : null,
-	};
-	const lesson = teachingContext({ state: scoped, goal: binding.course ? "" : learner.goal });
-	if (binding.course) return JSON.stringify(lesson);
-	const drafts = state.drafts.map(({ id, course, goal }) => ({
-		draftId: id,
-		courseId: course?.id,
-		title: course?.title,
-		goal,
-	}));
-	return JSON.stringify({ ...lesson, drafts });
+	throw stale();
 }
 
 export default defineFacet((host) => {
@@ -126,7 +139,10 @@ export default defineFacet((host) => {
 					if (!current) return null;
 					const { state, status, next, revision, session } = current;
 					return {
-						state: { ...(state as State), tutors: tutors(current as Learner) } as unknown as JsonValue,
+						state: {
+							...(state as State),
+							tutors: tutors(current as Learner).filter((item) => item.course),
+						} as unknown as JsonValue,
 						status,
 						next,
 						revision,
@@ -143,8 +159,11 @@ export default defineFacet((host) => {
 						(root) => editProfile(root, person, revision, timeZone, { course, session }),
 						ctx,
 					),
-				change: ({ action, timeZone, revision }, ctx) =>
-					runtime.value.host.root((root) => editProfile(root, person, revision, timeZone, { action }), ctx),
+				change: ({ action, timeZone, revision, created }, ctx) =>
+					runtime.value.host.root(
+						(root) => editProfile(root, person, revision, timeZone, { action, created }),
+						ctx,
+					),
 			};
 		},
 		{
@@ -164,18 +183,16 @@ export default defineFacet((host) => {
 			const row = scope.liveQuery(store.bindings.one, { session }, { first: 1 });
 			const owners = scope.derive([row], ([{ rows }]) => ({ people: rows.map((binding) => binding.person) }));
 			const profiles = scope.liveQuery(store.profiles.forTutor, owners, { first: 1 });
+			const role = scope.derive([row, profiles], ([bindings, { rows }]) => {
+				const profile = rows[0];
+				return profile && profile.person === bindings.rows[0]?.person
+					? (bindingFor(profile as Learner, session)?.kind ?? null)
+					: null;
+			});
 			return {
-				// Roles come from the binding, never the editable session title.
-				builder: scope.derive([row, profiles], ([bindings, { rows }]) => {
-					const profile = rows[0];
-					return (
-						!!profile &&
-						profile.person === bindings.rows[0]?.person &&
-						tutors(profile as Learner).some((item) => item.session === session && item.course === "")
-					);
-				}),
+				builder: scope.derive([role], ([value]) => value === "builder"),
 				learner: scope.derive([row], ([{ rows }]) => rows[0]?.person ?? null),
-				bound: scope.derive([row], ([{ rows }]) => rows.length === 1),
+				bound: scope.derive([role], ([value]) => value !== null),
 				context: (ctx) =>
 					runtime.value.host.root((root) => tutorCall(root, session, row.value.rows[0]?.person), ctx),
 				submit: ({ action }, ctx) =>
