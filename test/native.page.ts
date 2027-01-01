@@ -4,6 +4,10 @@ import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/p
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
 import { PideaApp, Profile, Tutor } from "../contract.ts";
+import { bundled } from "../engine/courses.ts";
+import type { State } from "../engine/types.ts";
+import { newLearner } from "../server/learning.ts";
+import { Store } from "../server/store.ts";
 
 it(
 	"enrolls without delivery, restarts with a fresh tutor and archives both conversations on reset and delete",
@@ -92,6 +96,75 @@ it(
 				`!!${button("Courses")} && !document.body.innerText.includes('Saving…') && !document.body.innerText.includes('Skill map')`,
 			);
 			assert.ok(await archived(fresh), (await browser.evaluate("document.body.innerText")) as string);
+			assert.deepEqual(page.server.pageErrors, []);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"opens a dedicated builder for a saved draft, then archives it on enrollment or discard",
+	{ timeout: 60000 },
+	async () => {
+		const page = await openPage(
+			{ plugins: [process.cwd()], as: owner, viewport: { width: 390, height: 844, phone: true } },
+			context,
+		);
+		try {
+			const { browser } = page;
+			const learner = newLearner(page.as.person, "UTC");
+			learner.state.drafts = bundled.map((course) => ({ id: course.id, goal: course.goals[0], course }));
+			await page.server.host.root(async (ctx) => {
+				assert.ok(await (await ctx.get(Store, {})).save({ profile: learner }, ctx));
+			}, context);
+			const read = () =>
+				page.server.host.root(async (ctx) => (await ctx.get(Profile, {})).snapshot.value!.state as State, context, {
+					principal: page.as,
+				});
+			const click = async (name: string) => {
+				const button = `Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim()===${JSON.stringify(name)} && !b.disabled && !b.closest('[inert]'))`;
+				await browser.wait(`!!${button}`);
+				await browser.evaluate(`${button}.click()`);
+			};
+			const preview = async () => {
+				await page.open(`/?app=${PideaApp}`);
+				await click("Courses");
+				await click("Preview");
+			};
+			for (const [index, course] of bundled.entries()) {
+				await preview();
+				await click("Open Course Builder");
+				await browser.wait(`!document.body.innerText.includes('Open Course Builder')`);
+				const state = await read();
+				const builder = state.drafts[0].builder as SessionId;
+				assert.ok(builder);
+				assert.equal(state.drafts[0].course?.title, course.title);
+				assert.ok(state.drafts.slice(1).every((item) => !item.builder));
+				await preview();
+				if (!index) {
+					await click("Enroll in course");
+					await browser.wait(
+						`document.body.innerText.includes('in your library') && !document.body.innerText.includes('Saving…')`,
+					);
+				} else {
+					await click("Discard draft");
+					await click("Confirm discard");
+					await browser.wait(
+						`document.body.innerText.includes('Active') && !document.body.innerText.includes('Saving…')`,
+					);
+				}
+				const updated = await read();
+				assert.ok(updated.tutors?.[0]?.session);
+				assert.notEqual(updated.tutors[0].session, builder);
+				assert.equal(updated.drafts.length, bundled.length - index - 1);
+				const archived = await page.server.host.root(
+					async (ctx) =>
+						(await (await ctx.get(Things, {})).archivedOf({ workspaces: [builder] }, ctx))[0].archived,
+					context,
+				);
+				assert.equal(archived, true, (await browser.evaluate("document.body.innerText")) as string);
+			}
 			assert.deepEqual(page.server.pageErrors, []);
 		} finally {
 			await page.close(context);

@@ -26,7 +26,7 @@ Review the proposed source before accepting. If Roam asks for a restart, arrange
 
 1. Open **Pidea** from Home or **Switch app** in the command palette. Your default app stays unchanged.
 2. **Choose a course** → preview System Design or Everyday Spanish → choose a target → **Enroll in course**. For a different subject, create a private tutor, enter a goal under **Build your own**, and review the proposed course before enrolling.
-3. Create a private tutor from enrollment or Today. Each course has its own **Pidea · <course title>** session, separate from the course builder. **Open tutor** goes straight to the conversation for one course or lets you choose between courses. If no model is configured, select one in the session.
+3. For a starter course, create a private tutor from enrollment or Today. Enrolling a draft creates its **Pidea · Tutor · <course title>** session automatically. **Open tutor** goes straight to the conversation for one course or lets you choose between courses. If no model is configured, select one in the session.
 4. **Start placement**. Answer one question at a time. Placement can span days; untested skills remain unassessed. Choose your own focus in the course's skill map.
 5. In **Settings**, confirm your time zone, time, study days, daily minutes and recall target. Scheduling is **off** until you select **Enable scheduled lessons**. Roam must be running to deliver a question; the browser can be closed. This is delivery in Roam, not a push notification.
 
@@ -38,7 +38,9 @@ After setup, you can learn entirely in chat. Try “why this question?”, “hi
 
 **Courses → New course → Build your own** opens a private Global session. Give it your goal and any relevant URLs, repository names or absolute paths. For example: “Use the PostgreSQL documentation and my notes in `/path/to/notes` to plan a course on replication. Cite the references you used.” Review the proposed course or choose **Refine in Course Builder** before enrolling.
 
-**Courses → Drafts** lists each saved proposal with its title, first goal and a **Preview** button. Pending requests show the goal until the builder returns a proposal. **New course** is always available, even while the builder is working. Requests share the builder conversation and queue when it’s busy. Refining, discarding or enrolling affects only the selected entry. Discarding a draft doesn’t erase the conversation or interrupt a model turn already running.
+**Courses → Drafts** lists each saved proposal with its title, first goal and a **Preview** button. Pending requests show the goal until the builder returns a proposal. **New course** is always available, even while the builder is working. Each draft has a **Pidea · Builder · <topic>** conversation. You can research different courses in parallel. **Open Course Builder** returns to the selected draft’s conversation. Refinements use the same session and update only that curriculum.
+
+Enrollment starts a fresh tutor from the approved curriculum, without the research transcript. Enrollment and discard both disconnect the draft’s builder and ask Roam to archive it. If an archive fails, check your sessions in Roam. Older drafts keep their saved curriculum and get dedicated builders when you open their builder or ask for a refinement. Pidea leaves the old shared chat intact for reference.
 
 The builder inherits ordinary Roam session permissions, **not** a read-only sandbox. It can use the native terminal, files and other tools when enabled. Access to websites and repositories depends on the machine’s network, installed commands and credentials. Check those permissions before using private material. No dedicated search plugin or additional credentials are required by Pidea. Scheduled lessons never invoke the builder.
 

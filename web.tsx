@@ -49,7 +49,7 @@ export function Learning() {
 	} = hold.held;
 	const revision = snapshot?.revision ?? 0;
 	function title(course: string) {
-		return state.courses.find((item) => item.course.id === course)?.course.title ?? "Course builder";
+		return `Tutor · ${state.courses.find((item) => item.course.id === course)?.course.title ?? course}`;
 	}
 	function forCourse(course: string) {
 		const target = sessionFor(course);
@@ -66,11 +66,40 @@ export function Learning() {
 		};
 	}
 	async function dispatch(change: Action) {
-		const result = await action.run((ctx) =>
-			plain.change({ action: JSON.stringify(change), revision, timeZone }, ctx),
-		);
+		const draft = "draftId" in change ? state.drafts.find((item) => item.id === change.draftId) : undefined;
+		const builder = draft?.builder as SessionId | undefined;
+		const building = change.kind === "draft" || change.kind === "openBuilder";
+		if (change.kind === "openBuilder" && builder) {
+			tutor.open(builder);
+			return;
+		}
+		const result = await action.run(async (ctx) => {
+			let created: SessionId | undefined;
+			if (building && !builder) {
+				const label = draft?.course?.title ?? draft?.goal ?? (change.kind === "draft" ? change.goal : "");
+				created = await tutor.create(`Builder · ${label.trim().replace(/\s+/g, " ").slice(0, 72)}`);
+			} else if (change.kind === "enrollDraft" && draft?.course) {
+				created = await tutor.create(`Tutor · ${draft.course.title}`);
+			}
+			await plain.change(
+				{ action: JSON.stringify(change), revision, timeZone, ...(created ? { created } : {}) },
+				ctx,
+			);
+			// Retire only a dedicated builder, and only after the enrollment or
+			// discard has committed. The legacy shared research chat is never archived.
+			if (builder && (change.kind === "discard" || change.kind === "enrollDraft")) {
+				try {
+					await tutor.archive(builder);
+				} catch {
+					throw new Error(
+						"Draft updated. The builder is disconnected but could not be archived. Check your sessions in Roam.",
+					);
+				}
+			}
+			return builder ?? created;
+		});
 		if (result.kind !== "done") return;
-		if (change.kind === "draft") forCourse("").open();
+		if (building && result.value) tutor.open(result.value);
 		if (change.kind === "start") forCourse(state.pending?.course ?? change.course ?? current).open();
 	}
 	function resetCourse(course: string, kind: "restart" | "delete") {

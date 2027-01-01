@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The Course Builder uses ordinary Roam research tools. Multiple drafts can be started, previewed, refined and enrolled independently.
+Each draft has a private builder with ordinary Roam research tools. Enrolling creates a clean tutor; enrollment and discard archive the dedicated builder. Multiple drafts can be started, previewed, refined and enrolled independently.
 
 Dedicated private sessions per course, tutor picker, confirmed restart and deletion, and improved mobile schedule controls.
 

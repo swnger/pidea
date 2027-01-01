@@ -55,14 +55,7 @@ export function DraftList({ drafts, preview }: { drafts: CourseDraft[]; preview:
 	);
 }
 
-function DraftActions({
-	draft,
-	dispatch,
-	back,
-	open,
-	bound,
-	bind,
-}: Pick<Props, "dispatch" | "open" | "bound" | "bind"> & { draft: CourseDraft; back: () => void }) {
+function DraftActions({ draft, dispatch, back }: Pick<Props, "dispatch"> & { draft: CourseDraft; back: () => void }) {
 	const [discarding, setDiscarding] = useState(false);
 	const [refining, setRefining] = useState(false);
 	const [request, edit] = useState("");
@@ -70,7 +63,10 @@ function DraftActions({
 		return (
 			<section>
 				<strong>Discard this draft?</strong>
-				<p>This removes only this draft from your library. The builder conversation stays in Roam.</p>
+				<p>
+					This removes only this draft from your library.
+					{draft.builder && " Its builder conversation will be archived."}
+				</p>
 				<div className={styles.actions}>
 					<Button onClick={() => setDiscarding(false)}>Cancel</Button>
 					<Button
@@ -94,9 +90,7 @@ function DraftActions({
 				</Field.Root>
 			)}
 			<div className={styles.actions}>
-				{!bound ? (
-					<Button onClick={bind}>Connect Course Builder</Button>
-				) : refining ? (
+				{refining ? (
 					<>
 						<Button
 							disabled={!request.trim()}
@@ -115,7 +109,9 @@ function DraftActions({
 								Retry request
 							</Button>
 						)}
-						<Button onClick={open}>Open Course Builder</Button>
+						<Button onClick={() => dispatch({ kind: "openBuilder", draftId: draft.id })}>
+							Open Course Builder
+						</Button>
 					</>
 				)}
 				<Button hierarchy="tertiary" onClick={() => setDiscarding(true)}>
@@ -128,8 +124,7 @@ function DraftActions({
 
 export function NewCourse(props: CoursePage & { today: () => void; draftId?: string }) {
 	const { state, dispatch, back, today, draftId } = props;
-	const builder = tutorFor(props, "");
-	const { bound, bind, open } = builder;
+
 	const [choice, choose] = useState<Course | null>(null);
 	const [enrolling, setEnrolling] = useState<Course | null>(null);
 	const [goal, editGoal] = useState("");
@@ -191,6 +186,11 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 							</div>
 						))}
 					</section>
+					{draft && (
+						<p>
+							Enrolling creates a new private tutor.{draft.builder && " This draft’s builder will be archived."}
+						</p>
+					)}
 					<Target value={target} change={setTarget} />
 					<div className={styles.actions}>
 						<Button
@@ -232,8 +232,8 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 					<section>
 						<h2>Build your own</h2>
 						<p>
-							The Course Builder can research files, websites and GitHub with your usual Roam tools. Include
-							paths or links, then review the draft before enrolling.
+							Each draft gets a private Course Builder that can research files, websites and GitHub with your
+							usual Roam tools. Include paths or links, then review the draft before enrolling.
 						</p>
 						<Field.Root>
 							<Field.Label>What would you like to learn?</Field.Label>
@@ -246,26 +246,17 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 								maxLength={2000}
 							/>
 						</Field.Root>
-						{bound ? (
-							<div className={styles.actions}>
-								<Button
-									hierarchy="primary"
-									disabled={!goal.trim()}
-									onClick={() => dispatch({ kind: "draft", goal: goal.trim() })}
-								>
-									Draft course
-								</Button>
-								<Button hierarchy="tertiary" onClick={open}>
-									Open Course Builder
-								</Button>
-							</div>
-						) : (
-							<Button onClick={bind}>Create private tutor</Button>
-						)}
+						<Button
+							hierarchy="primary"
+							disabled={!goal.trim()}
+							onClick={() => dispatch({ kind: "draft", goal: goal.trim() })}
+						>
+							Draft course
+						</Button>
 					</section>
 				</>
 			)}
-			{draft && <DraftActions {...builder} dispatch={dispatch} draft={draft} back={back} />}
+			{draft && <DraftActions dispatch={dispatch} draft={draft} back={back} />}
 		</>
 	);
 }

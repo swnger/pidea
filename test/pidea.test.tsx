@@ -220,8 +220,8 @@ it("routes course tutors independently and confirms resets without changing the 
 	assert.equal(calls.at(-1), `restart:${second.id}`);
 	await click("Courses");
 	await click("New course");
-	await click("Create private tutor");
-	assert.equal(calls.at(-1), "bind:");
+	await page.screen.findByRole("button", { name: "Draft course" });
+	assert.ok(!calls.includes("bind:"));
 	assert.equal(actions.length, 1);
 	assert.deepEqual(page.errors, []);
 });
