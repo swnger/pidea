@@ -1,0 +1,119 @@
+import {
+	bool,
+	eq,
+	type FacetHost,
+	gt,
+	int,
+	json,
+	method,
+	nul,
+	obj,
+	opt,
+	PersonId,
+	type PiRoamPrincipal,
+	queries,
+	query,
+	SessionId,
+	type Static,
+	str,
+	union,
+	unknown,
+} from "@earendil-works/pi-roam/v1";
+import type { State } from "../engine/types.ts";
+import { pideaPlugin } from "../plugin.ts";
+
+// Read model and next wake-up live together. History is append-only, never sent to the page.
+const Columns = {
+	person: PersonId,
+	revision: int(),
+	session: union([SessionId, nul()]),
+	next: int(),
+	wake: int(),
+	status: str(),
+	goal: str(),
+	lastDay: str(),
+	consent: bool(),
+	request: str(),
+	requestedAt: int(),
+	state: unknown(),
+};
+const ProfileRow = obj(Columns);
+export type Learner = Omit<Static<typeof ProfileRow>, "state"> & { state: State };
+const Profiles = pideaPlugin.table("profiles", {
+	version: 1,
+	columns: { ...Columns, session: json(Columns.session, { version: 1 }), state: json(Columns.state, { version: 1 }) },
+	key: ["person"],
+	indexes: { by_wake: ["wake", "person"] },
+});
+const Binding = { session: SessionId, person: PersonId };
+const Bindings = pideaPlugin.table("bindings", { version: 1, columns: Binding, key: ["session"] });
+const Attempt = { id: str(), at: int(), detail: unknown() };
+const Attempts = pideaPlugin.table("attempts", {
+	version: 1,
+	columns: { person: PersonId, ...Attempt, detail: json(Attempt.detail, { version: 1 }) },
+	key: ["person", "id"],
+});
+const Who = obj({ person: PersonId });
+export const Store = pideaPlugin.local("store", {
+	version: 1,
+	params: {},
+	members: {
+		profiles: queries(ProfileRow, { one: Who, upcoming: obj({}) }),
+		bindings: queries(obj(Binding), { one: obj({ session: SessionId }) }),
+		read: method(Who, union([ProfileRow, nul()])),
+		save: method(obj({ profile: ProfileRow, attempt: opt(obj(Attempt)) }), bool()),
+		forget: method(Who),
+	},
+});
+
+export function serveStore(host: FacetHost<PiRoamPrincipal>) {
+	host.serve(Store, (_, self) => {
+		const profiles = self.table(Profiles),
+			bindings = self.table(Bindings),
+			attempts = self.table(Attempts);
+		return {
+			profiles: self.queries(
+				profiles,
+				{ map: (row) => row },
+				{
+					one: ({ person }: { person: PersonId }) => query(Profiles).where((row) => eq(row.person, person)),
+					upcoming: (_args: Record<never, never>) =>
+						query(Profiles)
+							.where((row) => gt(row.wake, 0))
+							.orderBy((row) => row.wake, "asc")
+							.orderBy((row) => row.person, "asc"),
+				},
+			),
+			bindings: self.queries(
+				bindings,
+				{ map: (row) => row },
+				{ one: ({ session }: { session: SessionId }) => query(Bindings).where((row) => eq(row.session, session)) },
+			),
+			read: ({ person }, ctx) => self.tx(async (tx) => (await tx.get(profiles, { person })) ?? null, ctx),
+			// A revision is a claim: two planners, browsers or assessments cannot both win.
+			save: ({ profile, attempt }, ctx) =>
+				self.tx(async (tx) => {
+					const { person, session, revision } = profile;
+					const old = await tx.get(profiles, { person });
+					if ((old?.revision ?? 0) !== revision) return false;
+					if (session && old?.session !== session && (await tx.get(bindings, { session }))) return false;
+					if (attempt) {
+						if (await tx.get(attempts, { person, id: attempt.id })) return false;
+						tx.put(attempts, { person, ...attempt });
+					}
+					if (old?.session && old.session !== session) tx.delete(bindings, { session: old.session });
+					if (session && old?.session !== session) tx.put(bindings, { session, person });
+					tx.put(profiles, { ...profile, revision: revision + 1 });
+					return true;
+				}, ctx),
+			forget: ({ person }, ctx) =>
+				self.tx(async (tx) => {
+					const old = await tx.get(profiles, { person });
+					if (old?.session) tx.delete(bindings, { session: old.session });
+					tx.deleteWhere(attempts, (row) => eq(row.person, person));
+					tx.delete(profiles, { person });
+					return null;
+				}, ctx),
+		};
+	});
+}

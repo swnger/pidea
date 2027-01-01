@@ -28,7 +28,7 @@ export const Profile = pideaPlugin.remote("profile", {
 		]),
 	},
 	methods: {
-		bind: method(obj({ session: SessionId, revision: int() })),
+		bind: method(obj({ session: SessionId, revision: int(), timeZone: str({ max: 100 }) })),
 		change: method(obj({ action: str({ max: 100000 }), timeZone: str({ max: 100 }), revision: int() })),
 	},
 });
