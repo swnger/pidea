@@ -1,4 +1,4 @@
-import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { type Context, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	appView,
 	MenuBookIcon,
@@ -13,7 +13,7 @@ import { Pidea } from "./app/pidea.tsx";
 import { CheckIn, messages, PideaApp, Profile } from "./contract.ts";
 import { initial, plan } from "./engine/plan.ts";
 import type { Action, State } from "./engine/types.ts";
-import { registerHomeTile, useTutorSession } from "./navigation.tsx";
+import { registerHomeTile, useOpenChat } from "./navigation.tsx";
 
 export default defineFacet((_, self) => {
 	self.contribute(Translations, messages.translations);
@@ -36,7 +36,7 @@ export function Learning() {
 	const info = workspace.kind === "ready" ? workspace.held.data.info : null;
 	const unavailable = session && workspace.kind !== "loading" && !(info?.present && info.private);
 	const connection = useRegistry(PageConnection);
-	const tutor = useTutorSession();
+	const openChat = useOpenChat();
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	if (connection && connection !== "connected")
 		return <output>Pidea is reconnecting. Your saved progress is safe.</output>;
@@ -49,30 +49,38 @@ export function Learning() {
 	} = hold.held;
 	const revision = snapshot?.revision ?? 0;
 	function title(course: string) {
-		return `Tutor · ${state.courses.find((item) => item.course.id === course)?.course.title ?? course}`;
+		return state.courses.find((item) => item.course.id === course)?.course.title ?? course;
 	}
 	function forCourse(course: string) {
 		const target = sessionFor(course);
 		return {
 			bound: !!target && !(target === session && unavailable),
 			open: () => {
-				if (target) tutor.open(target);
+				if (target) openChat(target);
 			},
 			bind: () => {
 				void action.run(async (ctx) =>
-					plain.bind({ course, session: await tutor.create(title(course)), revision, timeZone }, ctx),
+					plain.bind(
+						{
+							course,
+							session: await plain.newChat({ role: "Tutor", title: title(course) }, ctx),
+							revision,
+							timeZone,
+						},
+						ctx,
+					),
 				);
 			},
 		};
 	}
 	// The profile transaction must succeed before retiring any chat. Even if
 	// one archive fails, try the other; neither retains access to the profile.
-	async function archiveRetired(...sessions: (string | undefined)[]) {
+	async function archiveRetired(ctx: Context, ...sessions: (string | undefined)[]) {
 		let failed = false;
 		for (const session of sessions) {
 			if (!session) continue;
 			try {
-				await tutor.archive(session as SessionId);
+				await plain.archiveChat({ session: session as SessionId }, ctx);
 			} catch {
 				failed = true;
 			}
@@ -95,7 +103,7 @@ export function Learning() {
 		const builder = draft?.builder as SessionId | undefined;
 		const building = change.kind === "draft" || change.kind === "openBuilder" || change.kind === "editCourse";
 		if ((change.kind === "openBuilder" || change.kind === "editCourse") && builder) {
-			tutor.open(builder);
+			openChat(builder);
 			return;
 		}
 		const result = await action.run(async (ctx) => {
@@ -106,29 +114,33 @@ export function Learning() {
 						? state.courses.find((item) => item.course.id === change.course)?.course.title
 						: (draft?.course?.title ?? draft?.goal ?? (change.kind === "draft" ? change.goal : undefined));
 				if (!label) throw new Error("This course is no longer available.");
-				created = await tutor.create(`Builder · ${label.trim().replace(/\s+/g, " ").slice(0, 72)}`);
+				created = await plain.newChat(
+					{ role: "Builder", title: label.trim().replace(/\s+/g, " ").slice(0, 72) },
+					ctx,
+				);
 			} else if (change.kind === "enrollDraft" && draft?.course) {
-				created = await tutor.create(`Tutor · ${draft.course.title}`);
+				created = await plain.newChat({ role: "Tutor", title: draft.course.title }, ctx);
 			}
 			await plain.change(
 				{ action: JSON.stringify(change), revision, timeZone, ...(created ? { created } : {}) },
 				ctx,
 			);
 			if (change.kind === "discard" || change.kind === "enrollDraft" || change.kind === "applyChanges")
-				await archiveRetired(builder);
+				await archiveRetired(ctx, builder);
 			return builder ?? created;
 		});
 		if (result.kind !== "done") return;
-		if (building && result.value) tutor.open(result.value);
+		if (building && result.value) openChat(result.value);
 		if (change.kind === "start") forCourse(state.pending?.course ?? change.course ?? current).open();
 	}
 	function resetCourse(course: string, kind: "restart" | "delete") {
 		const previous = sessionFor(course);
 		const builder = kind === "delete" ? editingDraft(course)?.builder : undefined;
 		void action.run(async (ctx) => {
-			const replacement = kind === "restart" ? await tutor.create(title(course)) : null;
+			const replacement =
+				kind === "restart" ? await plain.newChat({ role: "Tutor", title: title(course) }, ctx) : null;
 			await plain.resetCourse({ course, replacement, revision }, ctx);
-			await archiveRetired(previous, builder);
+			await archiveRetired(ctx, previous, builder);
 		});
 	}
 	return (
@@ -146,6 +158,10 @@ export function Learning() {
 			dispatch={dispatch}
 			forCourse={forCourse}
 			resetCourse={resetCourse}
+			organize={async () => {
+				const result = await action.run((ctx) => plain.organize(ctx));
+				return result.kind === "done" ? result.value : undefined;
+			}}
 		/>
 	);
 }

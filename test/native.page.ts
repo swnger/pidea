@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	PI_WORKSPACE,
+	type SessionId,
+	sessionOf,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
 import { PideaApp, Profile, Tutor } from "../contract.ts";
 import { bundled } from "../engine/courses.ts";
@@ -210,3 +218,61 @@ it(
 		}
 	},
 );
+
+it("offers one migration in Settings for a legacy builder on a phone", { timeout: 45000 }, async () => {
+	const page = await openPage(
+		{ plugins: [process.cwd()], as: owner, viewport: { width: 390, height: 844, phone: true } },
+		context,
+	);
+	try {
+		const builder = await page.server.host.root(
+			async (ctx) => {
+				const make = withTicks(await ctx.get(Workspace, { workspace: PI_WORKSPACE }), "make")!;
+				return sessionOf(
+					(
+						await make.makeWorkspace(
+							{
+								kind: SessionWorkspace.name,
+								name: "Pidea · Builder · Spanish",
+								input: { shared: false, location: null },
+							},
+							ctx,
+						)
+					).workspace,
+				);
+			},
+			context,
+			{ principal: page.as },
+		);
+		const learner = newLearner(page.as.person, "UTC");
+		learner.state.drafts = [{ builder, course: null, id: "spanish", goal: "Spanish" }];
+		await page.server.host.root(
+			async (ctx) => assert.ok(await (await ctx.get(Store, {})).save({ profile: learner }, ctx)),
+			context,
+		);
+		await page.open(`/?app=${PideaApp}`);
+		const click = async (name: string) => {
+			const button = `Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim()===${JSON.stringify(name)} && !b.disabled && !b.closest('[inert]'))`;
+			await page.browser.wait(`!!${button}`);
+			await page.browser.evaluate(`${button}.click()`);
+		};
+		await click("Settings");
+		await click("Move chats to Pidea");
+		await page.browser.wait(
+			`document.body.innerText.includes('1 moved.') && !document.body.innerText.includes('Move chats to Pidea')`,
+		);
+		await page.server.host.root(
+			async (ctx) => {
+				const parent = (await ctx.get(Workspace, { workspace: builder })).info.value.parent!;
+				const project = (await ctx.get(Workspace, { workspace: parent })).info.value;
+				assert.equal(project.name, "Pidea");
+				assert.ok(project.present && project.private);
+			},
+			context,
+			{ principal: page.as },
+		);
+		assert.deepEqual(page.server.pageErrors, []);
+	} finally {
+		await page.close(context);
+	}
+});

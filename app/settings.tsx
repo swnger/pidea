@@ -1,5 +1,6 @@
 import { Button } from "@earendil-works/elanor-react";
-import { CheckIcon } from "@earendil-works/pi-roam/v1/web";
+import { PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
+import { CheckIcon, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import { nextRun, validateSettings } from "../engine/plan.ts";
 import type { Enrollment, Settings } from "../engine/types.ts";
@@ -40,6 +41,38 @@ function Allocation({ item, dispatch }: { item: Enrollment; dispatch: Props["dis
 	);
 }
 
+function OrganizeChats({ state, organize }: Props) {
+	const global = useWorkspace(PI_WORKSPACE, ["children"]);
+	const [summary, setSummary] = useState("");
+	const bound = new Set([...(state.tutors ?? []).map((t) => t.session), ...state.drafts.map((d) => d.builder)]);
+	const available = global.kind === "ready" && global.held.data.children.rows.some((row) => bound.has(row.workspace));
+	if (!organize || (!available && !summary)) return null;
+	return (
+		<section>
+			<h2>Learning chats</h2>
+			{available && (
+				<>
+					<p>
+						Move your private tutors and builders from Global into your private Pidea project. Your lessons,
+						progress and chat history stay intact.
+					</p>
+					<Button
+						onClick={async () => {
+							const result = await organize();
+							if (result)
+								setSummary(
+									`${result.moved} moved.${result.skipped ? ` ${result.skipped} skipped. Check sharing, names and the move preview in Roam.` : ""}`,
+								);
+						}}
+					>
+						Move chats to Pidea
+					</Button>
+				</>
+			)}
+			<output>{summary}</output>
+		</section>
+	);
+}
 export function Preferences(props: Props) {
 	const {
 		state: { courses, settings },
@@ -73,6 +106,7 @@ export function Preferences(props: Props) {
 	return (
 		<>
 			<h1>Settings</h1>
+			{props.organize && <OrganizeChats {...props} />}
 			<section className={styles.delivery}>
 				<h2>Delivery</h2>
 				<div className={styles.row}>

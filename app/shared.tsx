@@ -16,6 +16,7 @@ export type Props = Tutor & {
 	error: string;
 	dispatch: (action: Action) => void;
 	forCourse?: (id: string) => Tutor;
+	organize?: () => Promise<{ moved: number; skipped: number } | undefined>;
 	resetCourse?: (course: string, kind: "restart" | "delete") => void;
 };
 
