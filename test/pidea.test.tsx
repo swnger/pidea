@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { bundled } from "../../engine/courses.ts";
-import { initial } from "../../engine/plan.ts";
-import type { Action } from "../../engine/types.ts";
-import { Pidea } from "../pidea.tsx";
+import { Pidea } from "../app/pidea.tsx";
+import { bundled } from "../engine/courses.ts";
+import { initial } from "../engine/plan.ts";
+import type { Action } from "../engine/types.ts";
 
 it("previews a course before enrollment and keeps scheduled lessons opt-in on a phone", async () => {
 	const page = await componentPage({ as: "owner" });
