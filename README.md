@@ -18,9 +18,11 @@ The name is a play on *Pi*, *idea*, and the Greek *paideia* (παιδεία), a 
 pi-roam plugin install git:github.com/swnger/pidea
 ```
 
-This is a development preview, tested with Pi Roam 1.12.0 and Node.js 26.15.1. You'll need permission to install plugins and create private sessions in Global. Pidea uses the model you've configured in Roam. It needs to support tool calls.
+This is a development preview, tested with Pi Roam 1.12.0 and Node.js 26.15.1. You'll need permission to install plugins and create a private project under Global and sessions inside it. Pidea uses the model you've configured in Roam. It needs to support tool calls.
 
 Open **Pidea** from Roam Home, choose [System Design](courses/system-design.json) or [Everyday Spanish](courses/spanish.json), and enroll. Select **Create private tutor**, then **Start placement**. The first few questions help the tutor work out where to start.
+
+Your tutors and builders live in a private **Pidea** project in the Roam sidebar. If you have chats from an earlier version, choose **Settings → Move chats to Pidea** to bring them over.
 
 ## How often does it ask?
 
