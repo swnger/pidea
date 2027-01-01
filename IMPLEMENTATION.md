@@ -1,6 +1,6 @@
-# Pidea — implementation brief for a fresh Pi Roam session
+# Pidea — product and implementation brief
 
-**Start here.** This is a self-contained handoff for building the first release. No prior chat or former tutor files are required. The repository is `.`, in the Pidea Roam project. At handoff it contains planning docs, not a working plugin. Check the current tree before starting. The former Hermes tutor and its course data were intentionally removed. Start fresh; do not restore them or introduce another agent service.
+**Learn a little. Remember more.** This is the product brief and acceptance checklist. See [README.md](README.md) for installation and [development notes](docs/development.md) for the implementation and test boundaries. The approved design uses an opt-in native delivery runner, rather than a separate scheduling plugin.
 
 ## Product decisions
 
@@ -51,7 +51,7 @@ Illustrative data only. Show one primary action reflecting actual state: set up,
 
 ### New course and delivery settings
 
-Select a bundled course or enter a goal for a tutor-assisted draft. Preview the objectives and starting branch before enrolling. Configure daily minutes, optional per-course allocations, time, days, named timezone and tutor destination. Preview next delivery and require explicit opt-in. Show whether the scheduling dependency is available; if not, offer setup instructions and manual practice without falsely showing an active schedule. Pause/resume and edits must affect the real schedule, not just the UI. Keep it possible to pause one course without stopping the others.
+Select a bundled course or enter a goal for a tutor-assisted draft. Preview the objectives and starting branch before enrolling. Configure daily minutes, optional per-course allocations, time, days, named timezone and tutor destination. Preview next delivery and require explicit opt-in. Show whether the tutor is available and offer recovery without falsely showing a successful delivery. Pause/resume and edits must affect the real schedule, not just the UI. Keep it possible to pause one course without stopping the others.
 
 ### Course detail / Progress
 
@@ -62,6 +62,8 @@ Show a compact skill map grouped by branch, current focus, level labels 0–5, u
 Use Roam's native page components, theme and navigation where available. Prioritize a readable phone layout, keyboard access and text labels rather than color alone. App actions and tutor tools must read and update the same persisted state through shared server operations. React to graded replies and schedule changes without manual data entry. Enforce access on the server. No independent browser database or browser timer for delivery. Course content is untrusted display data.
 
 ## Teaching policy
+
+**Use a kind voice.** Make it safe to be wrong. Name what the learner’s reasoning explains, then explore the remaining gap gently. Never equate a mistake with a judgment of ability. Respect fatigue, direct requests and stopping without pressure.
 
 Use [Jane Street's original Socratic Tutor skill](https://github.com/janestreet/agent_skills/blob/HEAD/socratic-tutor/SKILL.md) as the pedagogical foundation. Read the [official repository](https://github.com/janestreet/agent_skills) and [MIT license](https://github.com/janestreet/agent_skills/blob/HEAD/LICENSE.md). If adapting or distributing its text, pin the revision and retain the upstream copyright and license in the distribution. Pidea is MIT licensed. Keep tutor instructions scoped to tutoring; a normal one-off question should get a normal answer.
 
@@ -102,9 +104,8 @@ An appropriate model assessment might be: “Identified replica lag unaided; pro
 
 ## Scheduling and daily planning
 
-**Verify scheduling first**, before building a dashboard. At discovery no scheduler was installed. [pi-roam-scheduler](https://www.npmjs.com/package/pi-roam-scheduler) was the preferred candidate (0.1.3 when checked). Its published docs describe per-session schedules, chosen weekdays and timezone, queued prompts when busy, and one catch-up run after downtime. It requires the Roam server to run; an archived target fails and a sent prompt is not proof of lesson completion. Recheck the installed Roam version, package source, permissions, API, licensing and actual behavior. Do not assume browser push notifications. The promise is an opening question **in Roam**.
+The native runner checks eligibility before waking the learner’s model. Neither scheduling plugin evaluated during discovery is required. The Pi Roam server must be running. Do not assume browser push notifications: the promise is an opening question **in Roam**.
 
-- Explore the scheduler's `scheduler__schedule__make`, `read` and `change` tools in a test session. Verify actual names and whether integration is via agent setup or a supported plugin API. Don't depend on another plugin's private tables. Alternative: [@nothumanwork/pi-roam-scheduled-tasks](https://www.npmjs.com/package/@nothumanwork/pi-roam-scheduled-tasks) targeting an existing chat. Keep a narrow adapter so the provider can change. One working supported setup is enough; document the dependency. If blocked, surface the problem early; don't silently drop scheduling.
 - Use one daily trigger per learner for the first version. Keep its prompt short and scoped: “Run today's Pidea check-in for this learner. Consult saved state, respect pause and budget, ask at most one opening question and wait. Do not run unrelated tools.” Resolve identity and course from trusted context, not arbitrary IDs embedded in prompts. Test what a no-op actually looks like in chat. Avoid unnecessary model calls where the provider allows.
 - Persist plan state keyed by learner and local study date. Use atomic claims or equivalent and distinct stable attempt IDs. Two triggers, concurrent tabs, daylight-saving changes or a restart must not create two lessons or update FSRS twice. Distinguish planned, posted/awaiting reply, completed, skipped and failed. Test interruption between saving and posting; if delivery is uncertain, reconcile instead of blindly resending. Don't promise exactly-once delivery without provider support.
 - If a question is pending, resume it on reply; don't pile on another question tomorrow. A missed day isn't a failed review. On return make at most one current plan, cap overdue work and let the learner skip. A pause must stop proactive delivery, not erase progress. Surface schedule problems and next run in plain language.

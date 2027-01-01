@@ -1,22 +1,59 @@
 # Pidea
 
-A shareable Pi Roam plugin for short, proactive lessons on any subject. System Design is the first example, not built into the engine.
+**Learn a little. Remember more.**
 
-**Starting implementation in a fresh session?** Read the [full implementation brief](IMPLEMENTATION.md) first. It includes the product decisions, tutor behavior, scheduling requirements, data model, examples and acceptance tests. This README is the short overview.
+Pidea is a native Pi Roam app for short, conversational lessons. Choose a subject and a time. Your tutor opens with one question in a private Roam conversation, waits for your reply and adapts to your reasoning. A missed day doesn't add homework.
 
-## First release
+> A friend just changed their profile photo. The update succeeded, but refreshing the page sometimes brings back the old photo. With no cache involved, what might explain that?
 
-- Ship a native Pidea Roam app in v1: Today, course setup, a compact skill map and scheduling controls. Open the dedicated tutor chat for lessons; show progress from that same state in the app.
-- Configure a daily time, timezone, days and a five-minute default daily budget. Split the budget across active courses. Plan for one short exchange per available slot, prioritizing due reviews.
-- Scheduling is required at launch. First integration to verify: `pi-roam-scheduler` targeting a dedicated learner session. Send one opening question and wait. Never stack unanswered questions, replay a backlog or award credit for delivery. Support pause and resume.
-- Tutor: ask one question at a time, probe reasoning, offer a hint or a direct explanation when requested. Finish with concise feedback. Stop at the budget unless the learner asks to continue.
-- The model grades the conversation and records a brief reason, any help used and a review rating. If unclear, ask a follow-up or leave ungraded. No automated evidence validator or second grader.
-- Plugin: persist per-learner course state, pending question, attempts and next review dates across sessions. Use FSRS for review timing, not assessment. Keep personal data out of shareable course definitions.
+You can ask for a hint, a smaller step, a harder example or a direct explanation. Say **stop for today** at any time. Pidea aims for kind, specific feedback, not praise for its own sake.
 
-## First end-to-end test
+## Install from a checkout
 
-Schedule a question in a test session, answer it, save the tutor's assessment, restart, then deliver a due review using the saved state. Verify duplicate triggers, missed days and unanswered questions do not create extra work. Repeat with a second subject without changing code.
+This is a development preview, not a published npm release. Tested with Pi Roam 1.12.0 and Node.js 26.15.1. You need a running Pi, owner permission to install plugins, permission to create sessions in Global, and a Roam model that supports tools. Configure your default model first.
 
-Defer advanced analytics, course marketplaces, multiple tutor modes and elaborate mastery rules. No live schedule or plugin installed yet.
+From the repository root:
 
-Teaching reference: [Jane Street Socratic Tutor](https://github.com/janestreet/agent_skills/tree/HEAD/socratic-tutor). Include the upstream MIT notice if adapting the skill text.
+```sh
+npm ci --ignore-scripts
+npm run check
+pi-roam plugin install "$PWD"
+```
+
+Review the proposed source before accepting. If Roam asks for a restart, arrange it when no work will be interrupted. The server loads `ts-fsrs` as an external Node dependency; changes to its installation can require a restart. Keep the checkout in place. No separate scheduler, AI service or database is required.
+
+## First lesson
+
+1. Open **Pidea** from Home or **Switch app** in the command palette. Your default app stays unchanged.
+2. **Choose a course** → preview System Design or Everyday Spanish → choose a target → **Enroll in course**. For a different subject, create a private tutor, enter a goal under **Build your own**, and review the proposed course before enrolling.
+3. On **Today**, create **Pidea · Tutor**. It is a new private session, not the conversation where you developed or installed Pidea. If no model is configured, open the tutor from Settings and select one.
+4. **Start placement**. Answer one question at a time. Placement can span days; untested skills remain unassessed. Choose your own focus in the course's skill map.
+5. In **Settings**, confirm your time zone, time, study days, daily minutes and recall target. Scheduling is **off** until you select **Enable scheduled lessons**. Roam must be running to deliver a question; the browser can be closed. This is delivery in Roam, not a push notification.
+
+Five minutes is the suggested **total** per day. Allocations are relative shares of that time; `0` is automatic. Small budgets rotate across courses. Estimates count activities, not time spent waiting for a reply. Only the opening is proactive. Ask to keep going if you want more.
+
+After setup, you can learn entirely in chat. Try “why this question?”, “hint”, “just tell me”, “review only”, “show my progress”, “pause delivery” or “resume”. A course pause, stopping today and pausing all scheduled lessons are different controls.
+
+### Understanding progress
+
+The tutor judges **mastery** from 0 (unaware) to 5 (can teach and handle edge cases). Level 4 means independent application. FSRS separately schedules **recall** for each concept. The default 90% is a scheduling target, not a measured score. Skipping, waiting or receiving an explanation alone does not count as a failed review.
+
+## Privacy and recovery
+
+- Profiles, attempts and drafts are stored in Roam's server data, per signed-in person. The plugin does not keep a second transcript. The normal Roam transcript is still present. Keep the tutor private; Roam's ordinary administrator and sharing rules apply.
+- Your configured model provider can receive learning material, progress summaries and replies. Scheduled lessons use its tokens and may incur costs. Pidea limits tool calls in the dedicated main conversation to tutoring; use another conversation for general work.
+- Already waiting? Open the existing question. An unanswered activity blocks new deliveries. After downtime, the runner considers only the current study date, never a backlog.
+- If delivery cannot be confirmed, check the chat before skipping. An interrupted or uncooperative model may leave an activity without a visible question. Ask to resume, or skip it and start manually. For an unavailable session, restore it in Roam or use **Settings → Replace tutor**. Replacement keeps learning state, invalidates the previous binding and requires fresh scheduling consent.
+- To uninstall, pause delivery first. Run `pi-roam plugin sources` then `pi-roam plugin remove <source>` using the listed source. Removing the plugin does not erase its data or your tutor transcript.
+
+## Development and verification
+
+```sh
+npm run check       # TypeScript, Biome and Roam plugin checks
+npm test            # pure logic, isolated Roam server and scripted worker
+npm run test:page  # native desktop and phone tests; set CHROMIUM_BIN if needed
+```
+
+Tests use disposable Roam instances, simulated dates and scripted models, not your personal schedule. See [development notes](docs/development.md) for what the tests prove, manual acceptance steps and remaining limitations. See [course format](docs/course-format.md) to understand the shareable JSON. [Implementation brief](IMPLEMENTATION.md) records the product decisions and acceptance criteria.
+
+The name brings together Pi, idea and παιδεία (education and cultivation). Teaching draws on Jane Street’s [Socratic Tutor](https://github.com/janestreet/agent_skills). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md).
