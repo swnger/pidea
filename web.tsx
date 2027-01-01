@@ -1,4 +1,4 @@
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	appView,
 	MenuBookIcon,
@@ -11,7 +11,7 @@ import {
 import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Pidea } from "./app/pidea.tsx";
 import { CheckIn, messages, PideaApp, Profile } from "./contract.ts";
-import { initial } from "./engine/plan.ts";
+import { initial, plan } from "./engine/plan.ts";
 import type { Action, State } from "./engine/types.ts";
 import { registerHomeTile, useTutorSession } from "./navigation.tsx";
 
@@ -24,7 +24,14 @@ export default defineFacet((_, self) => {
 
 export function Learning() {
 	const hold = useHeld(Profile, {}, ["snapshot"]);
-	const session = hold.kind === "ready" ? hold.held.data.snapshot?.session : null;
+	const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const saved = hold.kind === "ready" ? hold.held.data.snapshot : null;
+	const state = saved ? (saved.state as State) : initial(timeZone);
+	const current = state.pending?.course ?? plan(state, Date.now())[0]?.course ?? state.courses[0]?.course.id ?? "";
+	function sessionFor(course: string) {
+		return state.tutors?.find((item) => item.course === course)?.session as SessionId | undefined;
+	}
+	const session = sessionFor(current);
 	const workspace = useWorkspace(session ?? undefined, ["info"]);
 	const info = workspace.kind === "ready" ? workspace.held.data.info : null;
 	const unavailable = session && workspace.kind !== "loading" && !(info?.present && info.private);
@@ -40,36 +47,65 @@ export function Learning() {
 		data: { snapshot },
 		plain,
 	} = hold.held;
-	const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const revision = snapshot?.revision ?? 0;
-
-	function open() {
-		if (session) tutor.open(session);
+	function title(course: string) {
+		return state.courses.find((item) => item.course.id === course)?.course.title ?? "Course builder";
+	}
+	function forCourse(course: string) {
+		const target = sessionFor(course);
+		return {
+			bound: !!target && !(target === session && unavailable),
+			open: () => {
+				if (target) tutor.open(target);
+			},
+			bind: () => {
+				void action.run(async (ctx) =>
+					plain.bind({ course, session: await tutor.create(title(course)), revision, timeZone }, ctx),
+				);
+			},
+		};
 	}
 	async function dispatch(change: Action) {
 		const result = await action.run((ctx) =>
 			plain.change({ action: JSON.stringify(change), revision, timeZone }, ctx),
 		);
-		if (result.kind === "done" && (change.kind === "start" || change.kind === "draft")) open();
+		if (result.kind !== "done") return;
+		if (change.kind === "draft") forCourse("").open();
+		if (change.kind === "start") forCourse(state.pending?.course ?? change.course ?? current).open();
 	}
-	function bind() {
-		void action.run(async (ctx) => plain.bind({ session: await tutor.create(), revision, timeZone }, ctx));
+	function resetCourse(course: string, kind: "restart" | "delete") {
+		const previous = sessionFor(course);
+		void action.run(async (ctx) => {
+			const replacement = kind === "restart" ? await tutor.create(title(course)) : null;
+			await plain.resetCourse({ course, replacement, revision }, ctx);
+			// The old binding has already been revoked. A failed archive must never
+			// prompt the learner to repeat a destructive operation.
+			if (previous) {
+				try {
+					await tutor.archive(previous);
+				} catch {
+					throw new Error(
+						"Course updated. The previous tutor is disconnected, but could not be archived. Check your sessions in Roam.",
+					);
+				}
+			}
+		});
 	}
 	return (
 		<Pidea
-			state={snapshot ? (snapshot.state as State) : initial(timeZone)}
+			state={state}
 			status={
 				unavailable
 					? "The previous tutor is no longer private or available. Restore it in Roam or create a new private tutor. Replacing it pauses delivery."
 					: (snapshot?.status ?? "")
 			}
 			next={unavailable ? null : snapshot?.next || null}
-			bound={!!session && !unavailable}
+			{...forCourse(current)}
 			pending={action.pending}
 			error={action.error ?? ""}
 			dispatch={dispatch}
-			open={open}
-			bind={bind}
+			forCourse={forCourse}
+			resetCourse={resetCourse}
 		/>
 	);
 }

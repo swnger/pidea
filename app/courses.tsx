@@ -342,7 +342,7 @@ export function CourseReset({ course, reset }: { course: Course; reset: NonNulla
 				{restart
 					? "You’ll get a new tutor and keep your learning goal, allocation and pause setting."
 					: "This removes the course from your library."}{" "}
-				Your shared daily budget and schedule won’t change.
+				Time spent today still counts. Deleting the last course tutor turns off scheduled lessons.
 			</p>
 			<div className={styles.actions}>
 				<Button onClick={() => confirm(null)}>Cancel</Button>
