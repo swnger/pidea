@@ -70,8 +70,8 @@ export function rollDay(state: State, now: number): State {
 	return state.day === day ? state : { ...state, day, spent: {}, extraSeconds: 0, stopped: false };
 }
 
-type Options = { course?: string; skill?: string; reviewOnly?: boolean };
-export function validateOptions(state: State, options: Options): void {
+export type PlanOptions = { course?: string; skill?: string; reviewOnly?: boolean };
+export function validateOptions(state: State, options: PlanOptions): void {
 	if (options.reviewOnly !== undefined) flag(options.reviewOnly);
 	if (options.course === undefined) {
 		check(options.skill === undefined, "Choose a course before choosing a skill.");
@@ -87,7 +87,7 @@ export function validateOptions(state: State, options: Options): void {
 }
 
 type Candidate = Omit<Activity, "seconds"> & { due: number; weak: boolean };
-function candidates(enrollment: Enrollment, options: Options, now: number): Candidate[] {
+function candidates(enrollment: Enrollment, options: PlanOptions, now: number): Candidate[] {
 	const { course, skills, placement, reviews, focus, target } = enrollment;
 	const choices = course.skills.filter((skill) => !options.skill || skill.id === options.skill);
 	const due: Candidate[] = [];
@@ -105,7 +105,7 @@ function candidates(enrollment: Enrollment, options: Options, now: number): Cand
 				});
 		}
 	}
-	if (options.reviewOnly || (placement < 0 && due.length)) return due.sort(compare);
+	if (options.reviewOnly || (placement < 0 && due.length)) return due.sort(comparePriority);
 
 	// Placement deliberately samples across the map, including untested prerequisites.
 	const ready = choices.filter((skill) =>
@@ -135,12 +135,12 @@ function candidates(enrollment: Enrollment, options: Options, now: number): Cand
 	];
 }
 
-function compare(a: Candidate, b: Candidate): number {
+function comparePriority(a: Candidate, b: Candidate): number {
 	return Number(b.kind === "review") - Number(a.kind === "review") || Number(b.weak) - Number(a.weak) || a.due - b.due;
 }
 
 /** Return a short preview, not a queue. Re-plan after each answer using its actual assessment. */
-export function plan(state: State, now: number, options: Options = {}): Activity[] {
+export function plan(state: State, now: number, options: PlanOptions = {}): Activity[] {
 	validateOptions(state, options);
 	if (state.pending) {
 		const { course, skill, concept, kind, seconds } = state.pending;
@@ -151,35 +151,37 @@ export function plan(state: State, now: number, options: Options = {}): Activity
 	const budgetSeconds = settings.minutes * 60 + (extraSeconds ?? 0);
 	let remainingSeconds = budgetSeconds - Object.values(spent).reduce((a, b) => a + b, 0);
 	if (remainingSeconds < 60) return [];
-	const active = state.courses.filter((e) => !e.paused);
-	const automatic = active.filter((e) => !e.minutes).length;
-	const reserved = active.reduce((sum, e) => sum + e.minutes, 0);
+	const active = state.courses.filter((enrollment) => !enrollment.paused);
+	const automatic = active.filter((enrollment) => !enrollment.minutes).length;
+	const reserved = active.reduce((sum, enrollment) => sum + enrollment.minutes, 0);
 	const autoMinutes = automatic ? Math.max(1, (settings.minutes - reserved) / automatic) : 0;
 	const weight = reserved + automatic * autoMinutes;
 	const slots = active
-		.filter((e) => !options.course || e.course.id === options.course)
-		.map((e) => ({
-			activities: candidates(e, options, now),
-			lastAt: Math.max(0, ...Object.values(e.skills).map((skill) => skill.at)),
-			shareSeconds: Math.round((budgetSeconds * (e.minutes || autoMinutes)) / weight) - (spent[e.course.id] ?? 0),
+		.filter((enrollment) => !options.course || enrollment.course.id === options.course)
+		.map((enrollment) => ({
+			activities: candidates(enrollment, options, now),
+			lastAt: Math.max(0, ...Object.values(enrollment.skills).map((skill) => skill.at)),
+			shareSeconds:
+				Math.round((budgetSeconds * (enrollment.minutes || autoMinutes)) / weight) -
+				(spent[enrollment.course.id] ?? 0),
 		}))
 		.filter((slot) => slot.activities.length && slot.shareSeconds > 0);
 	// If there isn't a full minute per course, rotate the least recently visited in first.
 	slots.sort(
 		(a, b) =>
 			(budgetSeconds < active.length * 60 ? a.lastAt - b.lastAt : 0) ||
-			compare(a.activities[0], b.activities[0]) ||
+			comparePriority(a.activities[0], b.activities[0]) ||
 			a.lastAt - b.lastAt,
 	);
 	const preview: Activity[] = [];
 	for (const slot of slots) {
-		let available = Math.min(remainingSeconds, Math.max(60, slot.shareSeconds));
+		let availableSeconds = Math.min(remainingSeconds, Math.max(60, slot.shareSeconds));
 		for (const { course, skill, concept, kind } of slot.activities) {
-			if (available < 60) break;
-			const estimate = kind === "review" ? 60 : kind === "placement" ? 90 : 150;
-			const seconds = available < estimate + 60 ? available : estimate;
+			if (availableSeconds < 60) break;
+			const estimatedSeconds = kind === "review" ? 60 : kind === "placement" ? 90 : 150;
+			const seconds = availableSeconds < estimatedSeconds + 60 ? availableSeconds : estimatedSeconds;
 			preview.push({ course, skill, concept, kind, seconds });
-			available -= seconds;
+			availableSeconds -= seconds;
 			remainingSeconds -= seconds;
 		}
 	}

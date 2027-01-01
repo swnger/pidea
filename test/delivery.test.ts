@@ -83,7 +83,7 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 			row.state.settings.time = "00:00";
 			row.state.settings.enabled = true;
 			row.consent = true;
-			row.next = row.wake = Date.now() - 1;
+			row.next = row.wakeAtMs = Date.now() - 1;
 			assert.equal(await store.save({ profile: row }, ctx), true);
 			assert.equal(await store.save({ profile: row }, ctx), false);
 		}, context);

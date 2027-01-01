@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, bundled, initial, nextRun, plan, today } from "../engine/index.ts";
+import { applyLearnerAction, bundled, initial, nextRun, plan, today } from "../engine/index.ts";
 import { rollDay } from "../engine/plan.ts";
 import type { Enrollment, Settings } from "../engine/types.ts";
 
 const now = Date.parse("2026-03-20T23:30:00Z");
 const profile = initial("Europe/Berlin");
 const settings = profile.settings;
-const enrolled = bundled.reduce((s, course) => act(s, { kind: "enroll", course, target: 4 }, now), profile);
+const enrolled = bundled.reduce(
+	(s, course) => applyLearnerAction(s, { kind: "enroll", course, target: 4 }, now),
+	profile,
+);
 const oneDayMs = 86400000;
 
 test("initial preferences are suggestions only; calendar date follows the learner", () => {
@@ -41,7 +44,7 @@ test("reject malformed settings on the server boundary", () => {
 		{ timeZone: "Invalid/Zone" },
 	];
 	for (const values of invalid)
-		assert.throws(() => act(profile, { kind: "settings", settings: { ...settings, ...values } }, now));
+		assert.throws(() => applyLearnerAction(profile, { kind: "settings", settings: { ...settings, ...values } }, now));
 });
 
 test("one daily budget, fair rotation of short slots, stop and explicit extension", () => {
@@ -59,9 +62,9 @@ test("one daily budget, fair rotation of short slots, stop and explicit extensio
 	};
 	assert.deepEqual(plan(studied, now), []);
 	assert.equal(plan(studied, now + oneDayMs)[0].course, second.course.id);
-	const extended = act(studied, { kind: "extend" }, now);
+	const extended = applyLearnerAction(studied, { kind: "extend" }, now);
 	assert.equal(plan(extended, now)[0].course, second.course.id);
-	const stopped = act(extended, { kind: "stop" }, now);
+	const stopped = applyLearnerAction(extended, { kind: "stop" }, now);
 	assert.deepEqual(plan(stopped, now), []);
 	const next = rollDay(stopped, now + oneDayMs * 8);
 	assert.deepEqual(next.spent, {});
@@ -86,7 +89,11 @@ test("manual allocations reserve time for other courses; a pause releases that t
 		plan(state, now).map((a) => [a.course, a.seconds]),
 		[["third", 120]],
 	);
-	const paused = act(state, { kind: "course", course: "third", paused: true, minutes: 2, target: 4, focus: "" }, now);
+	const paused = applyLearnerAction(
+		state,
+		{ kind: "course", course: "third", paused: true, minutes: 2, target: 4, focus: "" },
+		now,
+	);
 	assert.ok(plan(paused, now).every((a) => a.course !== "third"));
 	assert.throws(() => plan(paused, now, { course: "third" }));
 	assert.throws(() => plan(paused, now, { course: a.course.id, skill: "unknown" }));

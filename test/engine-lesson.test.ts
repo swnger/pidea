@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, bundled, initial, plan, teach } from "../engine/index.ts";
+import { applyLearnerAction, applyTutorAction, bundled, initial, plan } from "../engine/index.ts";
 import { review } from "../engine/review.ts";
 import type { Assessment, State, TutorAction } from "../engine/types.ts";
 
@@ -18,17 +18,23 @@ const assessment: Assessment = {
 };
 function ask(state: State, at: number, id: string) {
 	const pending = { ...plan(state, at)[0], id, question: "", help: "" };
-	return teach({ ...state, pending }, { kind: "question", id, question: "What do you expect?", help: "" }, at).state;
+	return applyTutorAction(
+		{ ...state, pending },
+		{ kind: "question", id, question: "What do you expect?", help: "" },
+		at,
+	).state;
 }
 
 for (const course of bundled)
 	test(`${course.title}: proposal, placement, restart, later review and lapse`, () => {
-		const draft = teach(initial("UTC"), { kind: "proposal", course }, now).state;
+		const draft = applyTutorAction(initial("UTC"), { kind: "proposal", course }, now).state;
 		assert.equal(draft.courses.length, 0);
 		assert.deepEqual(draft.draft, course);
-		let state = act(draft, { kind: "enroll", course, target: 4 }, now);
+		let state = applyLearnerAction(draft, { kind: "enroll", course, target: 4 }, now);
 		assert.equal(state.draft, null);
-		assert.throws(() => act(state, { kind: "enroll", course: { ...course, revision: 2 }, target: 4 }, now));
+		assert.throws(() =>
+			applyLearnerAction(state, { kind: "enroll", course: { ...course, revision: 2 }, target: 4 }, now),
+		);
 		const first = plan(state, now)[0];
 		for (let index = 0; index < 3; index++) {
 			assert.equal(plan(state, now)[0].kind, "placement");
@@ -39,10 +45,10 @@ for (const course of bundled)
 				kind: "assess",
 				attempt: { ...assessment, id, rating: index === 0 ? "Good" : "Ungraded", placementDone: true },
 			};
-			const result = teach(request, action, now);
+			const result = applyTutorAction(request, action, now);
 			assert.deepEqual(request, saved);
 			assert.equal(result.state.pending, null);
-			assert.throws(() => teach(result.state, action, now));
+			assert.throws(() => applyTutorAction(result.state, action, now));
 			assert.equal(!!result.log, index === 0);
 			state = result.state;
 		}
@@ -56,7 +62,7 @@ for (const course of bundled)
 		assert.equal(activity.kind, "review");
 		assert.equal(activity.concept, first.concept);
 		const late = due + 180 * oneDayMs;
-		const lapse = teach(
+		const lapse = applyTutorAction(
 			ask(restored, late, "a"),
 			{ kind: "assess", attempt: { ...assessment, rating: "Again", level: null } },
 			late,
@@ -71,11 +77,11 @@ for (const course of bundled)
 	});
 
 test("waiting costs nothing; follow-up, skip and stop do not create failed reviews", () => {
-	const state = act(initial("UTC"), { kind: "enroll", course: bundled[0], target: 4 }, now);
+	const state = applyLearnerAction(initial("UTC"), { kind: "enroll", course: bundled[0], target: 4 }, now);
 	const waiting = ask(state, now, "a");
 	const later = now + 7 * oneDayMs;
 	assert.deepEqual(plan(waiting, later), plan(state, now));
-	const followup = teach(
+	const followup = applyTutorAction(
 		waiting,
 		{ kind: "question", id: "a", question: "What if it takes longer?", help: "Timing hint" },
 		later,
@@ -84,7 +90,7 @@ test("waiting costs nothing; follow-up, skip and stop do not create failed revie
 	assert.deepEqual(followup.spent, {});
 	assert.equal(followup.pending?.help, "Timing hint");
 	for (const kind of ["stop", "skip"] as const) {
-		const result = teach(followup, { kind }, later).state;
+		const result = applyTutorAction(followup, { kind }, later).state;
 		assert.equal(result.pending, null);
 		assert.equal(result.stopped, kind === "stop");
 		assert.deepEqual(result.courses[0].reviews, {});
@@ -92,7 +98,11 @@ test("waiting costs nothing; follow-up, skip and stop do not create failed revie
 });
 
 test("reject stale, malformed or out-of-course assessments", () => {
-	const state = ask(act(initial("UTC"), { kind: "enroll", course: bundled[0], target: 4 }, now), now, "a");
+	const state = ask(
+		applyLearnerAction(initial("UTC"), { kind: "enroll", course: bundled[0], target: 4 }, now),
+		now,
+		"a",
+	);
 	for (const patch of [
 		{ id: "b" },
 		{ level: 6 },
@@ -101,7 +111,9 @@ test("reject stale, malformed or out-of-course assessments", () => {
 		{ rating: "toString" },
 		{ rating: 1 },
 	]) {
-		assert.throws(() => teach(state, { kind: "assess", attempt: { ...assessment, ...patch } as Assessment }, now));
+		assert.throws(() =>
+			applyTutorAction(state, { kind: "assess", attempt: { ...assessment, ...patch } as Assessment }, now),
+		);
 	}
 });
 

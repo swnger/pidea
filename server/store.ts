@@ -28,14 +28,14 @@ const Columns = {
 	revision: int(),
 	session: union([SessionId, nul()]),
 	next: int(),
-	wake: int(),
+	wakeAtMs: int(),
 	status: str(),
 	goal: str(),
-	lastDay: str(),
+	lastOpeningDay: str(),
 	consent: bool(),
 	request: str(),
 	scheduled: bool(),
-	requestedAt: int(),
+	requestedAtMs: int(),
 	state: unknown(),
 };
 const ProfileRow = obj(Columns);
@@ -44,7 +44,7 @@ const Profiles = pideaPlugin.table("profiles", {
 	version: 1,
 	columns: { ...Columns, session: json(Columns.session, { version: 1 }), state: json(Columns.state, { version: 1 }) },
 	key: ["person"],
-	indexes: { by_wake: ["wake", "person"] },
+	indexes: { by_wake: ["wakeAtMs", "person"] },
 });
 const Binding = { session: SessionId, person: PersonId };
 const Bindings = pideaPlugin.table("bindings", { version: 1, columns: Binding, key: ["session"] });
@@ -80,8 +80,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					one: ({ person }: { person: PersonId }) => query(Profiles).where((row) => eq(row.person, person)),
 					upcoming: (_args: Record<never, never>) =>
 						query(Profiles)
-							.where((row) => gt(row.wake, 0))
-							.orderBy((row) => row.wake, "asc")
+							.where((row) => gt(row.wakeAtMs, 0))
+							.orderBy((row) => row.wakeAtMs, "asc")
 							.orderBy((row) => row.person, "asc"),
 				},
 			),

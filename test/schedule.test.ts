@@ -44,7 +44,7 @@ it("pause invalidates queued work, not an already asked question; replacement re
 	schedule(learner, monday);
 	const id = learner.state.pending!.id;
 	respond(learner, { kind: "pause", paused: true }, monday);
-	assert.equal(learner.wake, 0);
+	assert.equal(learner.wakeAtMs, 0);
 	assert.throws(() => respond(learner, { kind: "question", id, question: "Why?", help: "" }, monday));
 	respond(learner, { kind: "pause", paused: false }, monday);
 	schedule(learner, monday + dayMs);

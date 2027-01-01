@@ -22,7 +22,7 @@ function replace(state: State, updated: Enrollment): State {
 	return { ...state, courses: state.courses.map((e) => (e.course.id === updated.course.id ? updated : e)) };
 }
 
-export function act(previous: State, action: Action, now: number): State {
+export function applyLearnerAction(previous: State, action: Action, now: number): State {
 	const state = rollDay(previous, now);
 	switch (action.kind) {
 		case "enroll": {
@@ -109,7 +109,7 @@ function assess(state: State, attempt: Assessment, now: number) {
 }
 
 /** An assessment changes mastery only by tutor judgment. FSRS receives only the recall rating. */
-export function teach(previous: State, action: TutorAction, now: number): { state: State; log?: string } {
+export function applyTutorAction(previous: State, action: TutorAction, now: number): { state: State; log?: string } {
 	const state = rollDay(previous, now);
 	switch (action.kind) {
 		case "question": {
@@ -129,7 +129,7 @@ export function teach(previous: State, action: TutorAction, now: number): { stat
 		case "stop":
 		case "skip":
 		case "extend":
-			return { state: act(state, action, now) };
+			return { state: applyLearnerAction(state, action, now) };
 		default:
 			throw new Error("Unknown tutor action.");
 	}

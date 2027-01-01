@@ -39,23 +39,24 @@ async function editProfile(
 	person: PersonId,
 	revision: number,
 	timeZone: string,
-	session: SessionId | null,
-	action?: string,
+	edit: { session: SessionId } | { action: string },
 ) {
 	const store = await root.get(Store, {});
 	const learner =
 		(structuredClone(await store.read({ person }, root)) as Learner | null) ?? newLearner(person, timeZone);
 	if (revision !== learner.revision) throw stale();
 	const previous = learner.request;
-	if (session) {
+	if ("session" in edit) {
+		const { session } = edit;
 		await assertTutor(root, person, session);
 		bind(learner, session, epochNow());
-	} else if (action) {
+	} else {
+		const { action } = edit;
 		validate(() => change(learner, JSON.parse(action), epochNow()));
 		if (learner.state.settings.enabled && learner.session) await assertTutor(root, person, learner.session);
 	}
 	if (!(await store.save({ profile: learner }, root))) throw stale();
-	if (learner.request && learner.request !== previous) await deliver(root, learner, !!session);
+	if (learner.request && learner.request !== previous) await deliver(root, learner, "session" in edit);
 	return null;
 }
 async function tutorCall(root: Root, session: SessionId, person: PersonId | undefined, action?: string) {
@@ -98,9 +99,9 @@ export default defineFacet((host) => {
 					return { state: state as JsonValue, status, next, revision, session };
 				}),
 				bind: ({ session, revision, timeZone }, ctx) =>
-					runtime.value.host.root((root) => editProfile(root, person, revision, timeZone, session), ctx),
+					runtime.value.host.root((root) => editProfile(root, person, revision, timeZone, { session }), ctx),
 				change: ({ action, timeZone, revision }, ctx) =>
-					runtime.value.host.root((root) => editProfile(root, person, revision, timeZone, null, action), ctx),
+					runtime.value.host.root((root) => editProfile(root, person, revision, timeZone, { action }), ctx),
 			};
 		},
 		{

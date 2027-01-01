@@ -1,6 +1,6 @@
 import { invalid, type PersonId, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
-import { act, initial, nextRun, plan, teach, today } from "../engine/index.ts";
-import { rollDay } from "../engine/plan.ts";
+import { applyLearnerAction, applyTutorAction, initial, nextRun, plan, today } from "../engine/index.ts";
+import { type PlanOptions, rollDay } from "../engine/plan.ts";
 import type { Action, Reply } from "../engine/types.ts";
 import type { Learner } from "./store.ts";
 
@@ -13,12 +13,12 @@ export function newLearner(person: PersonId, timeZone: string): Learner {
 		goal: "",
 		consent: false,
 		next: 0,
-		wake: 0,
+		wakeAtMs: 0,
 		status: "",
-		lastDay: "",
+		lastOpeningDay: "",
 		request: "",
 		scheduled: false,
-		requestedAt: 0,
+		requestedAtMs: 0,
 	};
 }
 
@@ -26,15 +26,15 @@ export function newLearner(person: PersonId, timeZone: string): Learner {
 export function finishRequest(learner: Learner, status: string) {
 	learner.request = "";
 	learner.scheduled = false;
-	learner.requestedAt = 0;
+	learner.requestedAtMs = 0;
 	learner.status = status;
-	learner.wake = learner.next;
+	learner.wakeAtMs = learner.next;
 }
 function request(learner: Learner, now: number) {
 	if (!learner.session) throw invalid("args", "Connect your tutor first.");
 	learner.request = uuidv7();
-	learner.requestedAt = now;
-	learner.wake = now + 120_000;
+	learner.requestedAtMs = now;
+	learner.wakeAtMs = now + 120_000;
 	learner.status = "Waiting for your tutor. If interrupted, check the conversation before trying again.";
 }
 export function bind(learner: Learner, session: SessionId, now: number) {
@@ -57,14 +57,14 @@ function reschedule(learner: Learner, now: number) {
 	if (settings.enabled && !(learner.session && learner.consent))
 		throw invalid("args", "Enable delivery in Pidea first.");
 	learner.next = settings.enabled ? nextRun(settings, now) : 0;
-	if (!learner.request) learner.wake = learner.next;
+	if (!learner.request) learner.wakeAtMs = learner.next;
 }
-function assign(learner: Learner, now: number, options: Parameters<typeof plan>[2]) {
+function assign(learner: Learner, now: number, options: PlanOptions) {
 	if (learner.state.pending) return false;
 	const activity = plan(learner.state, now, options)[0];
 	if (!activity) return false;
 	learner.state.pending = { ...activity, id: uuidv7(), question: "", help: "" };
-	learner.lastDay = today(learner.state.settings, now);
+	learner.lastOpeningDay = today(learner.state.settings, now);
 	return true;
 }
 export function schedule(learner: Learner, now: number) {
@@ -76,7 +76,7 @@ export function schedule(learner: Learner, now: number) {
 	const midnight = Temporal.PlainDate.from(state.day).toZonedDateTime(state.settings.timeZone).epochMilliseconds;
 	if (
 		nextRun(state.settings, midnight - 1) > now ||
-		learner.lastDay === state.day ||
+		learner.lastOpeningDay === state.day ||
 		state.pending ||
 		learner.goal ||
 		state.stopped ||
@@ -89,7 +89,7 @@ export function schedule(learner: Learner, now: number) {
 	}
 }
 export function change(learner: Learner, action: Action, now: number) {
-	learner.state = act(learner.state, action, now);
+	learner.state = applyLearnerAction(learner.state, action, now);
 	switch (action.kind) {
 		case "settings":
 			learner.consent = learner.state.settings.enabled;
@@ -134,11 +134,11 @@ export function respond(learner: Learner, action: Reply, now: number) {
 		case "settings":
 			if (action.settings.enabled !== learner.state.settings.enabled)
 				throw invalid("args", "Change delivery with pause or resume.");
-			learner.state = act(learner.state, action, now);
+			learner.state = applyLearnerAction(learner.state, action, now);
 			reschedule(learner, now);
 			return;
 	}
-	const { state, log } = teach(learner.state, action, now);
+	const { state, log } = applyTutorAction(learner.state, action, now);
 	learner.state = state;
 	switch (action.kind) {
 		case "pause":
@@ -148,7 +148,7 @@ export function respond(learner: Learner, action: Reply, now: number) {
 			if (!learner.request) learner.status = "";
 			else {
 				learner.status = "Question saved. Checking delivery…";
-				learner.wake = Math.min(learner.wake, now + 15_000);
+				learner.wakeAtMs = Math.min(learner.wakeAtMs, now + 15_000);
 			}
 			break;
 		case "proposal":

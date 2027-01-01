@@ -78,7 +78,7 @@ async function reconcile(root: Root, learner: Learner, now: number) {
 			question &&
 			answers.some(
 				({ at, author, text }) =>
-					at >= learner.requestedAt &&
+					at >= learner.requestedAtMs &&
 					author?.kind === "plugin" &&
 					author.plugin === pideaPlugin.name &&
 					text.includes(question),
@@ -87,8 +87,8 @@ async function reconcile(root: Root, learner: Learner, now: number) {
 			await settle(root, learner, "Question delivered.");
 			return;
 		}
-		if (state === "working" && now - learner.requestedAt < 600_000) {
-			learner.wake = now + 30_000;
+		if (state === "working" && now - learner.requestedAtMs < 600_000) {
+			learner.wakeAtMs = now + 30_000;
 			await (await root.get(Store, {})).save({ profile: learner }, root);
 			return;
 		}
@@ -100,7 +100,7 @@ async function reconcile(root: Root, learner: Learner, now: number) {
 
 /** A due row is either a previous claim to reconcile or a new local-day decision. */
 export async function runDue(root: Root, row: Learner, now: number) {
-	if (!row.wake || row.wake > now) return;
+	if (!row.wakeAtMs || row.wakeAtMs > now) return;
 	const learner = structuredClone(row);
 	if (learner.request) return reconcile(root, learner, now);
 	schedule(learner, now);
@@ -116,7 +116,7 @@ export function serveDelivery(host: FacetHost<PiRoamPrincipal>) {
 			for (;;) {
 				const row = (await until(first, (result) => result.rows.length > 0, ctx)).rows[0] as Learner;
 				const now = epochNow();
-				if (row.wake <= now) {
+				if (row.wakeAtMs <= now) {
 					// The persisted claim remains due for reconciliation even if send is interrupted.
 					const deadline = AbortSignal.timeout(90_000);
 					try {
@@ -129,8 +129,8 @@ export function serveDelivery(host: FacetHost<PiRoamPrincipal>) {
 				const wait = withCancel(ctx);
 				try {
 					await Promise.race([
-						sleep(Math.min(row.wake - now, 60_000), wait.context),
-						until(first, ({ rows }) => rows[0]?.wake !== row.wake, wait.context),
+						sleep(Math.min(row.wakeAtMs - now, 60_000), wait.context),
+						until(first, ({ rows }) => rows[0]?.wakeAtMs !== row.wakeAtMs, wait.context),
 					]);
 				} finally {
 					wait.cancel();
