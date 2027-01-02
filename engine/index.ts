@@ -1,4 +1,4 @@
-import { validateCourse } from "./courses.ts";
+import { requestLimit, validateCourse } from "./courses.ts";
 import { applyChanges, findDraft, saveProposal } from "./drafts.ts";
 import { rollDay, today, validateOptions, validateSettings } from "./plan.ts";
 import { review } from "./review.ts";
@@ -89,7 +89,7 @@ export function applyLearnerAction(previous: State, action: Action, now: number)
 			validateOptions(state, action);
 			return state;
 		case "draft":
-			text(action.goal, 2000);
+			text(action.goal, requestLimit);
 			return state;
 		default:
 			throw new Error("Unknown learning action.");

@@ -69,7 +69,7 @@ Use [Jane Street's original Socratic Tutor skill](https://github.com/janestreet/
 
 ### Placement and progression
 
-- Break a topic into roughly 4–10 assessable skills. For broad topics, use branches and focus on one at a time. Ask 3–5 diagnostic questions from easy to hard, **one per turn**; don't lecture during placement. If time runs out, save the position. Mark untested areas unknown, not failed. Avoid false precision from a brief diagnostic.
+- Choose assessable skills to fit the learner’s goals, prior knowledge, desired depth and available time. For broad topics, group related skills into branches. Ask 3–5 diagnostic questions from easy to hard, **one per turn**; don't lecture during placement. If time runs out, save the position. Mark untested areas unknown, not failed. Avoid false precision from a brief diagnostic.
 - Use the skill's 0–5 scale: **0** unaware; **1** recognizes; **2** follows an explanation; **3** applies with help; **4** applies independently; **5** teaches clearly and handles edge cases. Default goal 4; offer 5 for deeper work.
 - As guidance to the tutor, seek independent demonstrations on different occasions, including unaided recall, before raising a level. A paraphrase immediately after an explanation isn't independent recall. Probe vague answers. Ask for a counterexample, a defense of a correct answer or application to a new case. The **model** judges this from context; no programmatic evidence counting or promotion rules.
 - At the goal, offer a mixed assessment across skills plus an integrative problem. Split it across days if needed. Revisit gaps rather than declaring completion for reading lessons. A comprehensive exam UI is not required.

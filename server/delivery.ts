@@ -44,7 +44,7 @@ export async function sendDraft(
 	const label = draft.course ? `Refine ${draft.course.title}` : `Draft: ${draft.goal.slice(0, 100)}`;
 	await control.send(
 		{
-			text: `Pidea · Read this draft with pidea__context first. If unavailable, stop. Research the learner’s request and save the result with pidea__proposal. Learner request: ${JSON.stringify(goal)}`,
+			text: `Pidea · Read this draft with pidea__context first. If unavailable, stop. Research the learner’s request and save the result with pidea__proposal for a new draft or pidea__patch for incremental changes. Learner request: ${JSON.stringify(goal)}`,
 			author: { kind: "plugin", plugin: pideaPlugin.name, name: "Pidea" },
 			entry: { kind: CheckIn.kind, data: { label } },
 			requestId,

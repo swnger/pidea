@@ -20,8 +20,13 @@ function fields(value: unknown): Record<string, unknown> {
 	return value as Record<string, unknown>;
 }
 
-function list(value: unknown, name: string, min: number, max: number): unknown[] {
-	check(Array.isArray(value) && value.length >= min && value.length <= max, `Expected ${min} to ${max} ${name}.`);
+export const requestLimit = 20_000;
+
+function list(value: unknown, name: string, min: number, max = Infinity): unknown[] {
+	check(
+		Array.isArray(value) && value.length >= min && value.length <= max,
+		max === Infinity ? `Expected at least ${min} ${name}.` : `Expected ${min} to ${max} ${name}.`,
+	);
 	return value;
 }
 
@@ -29,15 +34,19 @@ function list(value: unknown, name: string, min: number, max: number): unknown[]
 export function validateCourse(value: unknown): Course {
 	const course = fields(value);
 	check(course.schemaVersion === 1, "Unsupported course format.");
+	check(
+		JSON.stringify(course).length <= 2_000_000,
+		"Course exceeds 2,000,000 JSON characters. Split it into courses.",
+	);
 	const concepts = new Set<string>();
-	const skills = list(course.skills, "skills", 1, 40).map((value) => {
+	const skills = list(course.skills, "skills", 1).map((value) => {
 		const skill = fields(value);
 		return {
 			id: id(skill.id),
 			title: text(skill.title, 120),
 			...(skill.branch === undefined ? {} : { branch: text(skill.branch, 120) }),
-			prerequisites: list(skill.prerequisites, "prerequisites", 0, 40).map(id),
-			concepts: list(skill.concepts, "concepts per skill", 1, 12).map((value) => {
+			prerequisites: list(skill.prerequisites, "prerequisites", 0).map(id),
+			concepts: list(skill.concepts, "concepts per skill", 1).map((value) => {
 				const concept = fields(value);
 				const key = id(concept.id);
 				check(!concepts.has(key), "Concept IDs must be unique within a course.");
@@ -54,19 +63,28 @@ export function validateCourse(value: unknown): Course {
 	});
 	const byId = new Map(skills.map((skill) => [skill.id, skill]));
 	check(byId.size === skills.length, "Skill IDs must be unique.");
-	const seen = new Set<string>();
-	const path = new Set<string>();
-	function visit(key: string) {
-		if (seen.has(key)) return;
-		const skill = byId.get(key);
-		check(skill, `Missing prerequisite: ${key}.`);
-		check(!path.has(key), "Skill prerequisites form a cycle.");
-		path.add(key);
-		for (const prerequisite of skill.prerequisites) visit(prerequisite);
-		path.delete(key);
-		seen.add(key);
+	// Peel off prerequisites iteratively so long learning paths cannot overflow the stack.
+	const dependents = new Map<string, string[]>();
+	const remaining = new Map<string, number>();
+	const ready: string[] = [];
+	for (const skill of skills) {
+		remaining.set(skill.id, skill.prerequisites.length);
+		if (!skill.prerequisites.length) ready.push(skill.id);
+		for (const key of skill.prerequisites) {
+			check(byId.has(key), `Missing prerequisite: ${key}.`);
+			const next = dependents.get(key) ?? [];
+			next.push(skill.id);
+			dependents.set(key, next);
+		}
 	}
-	for (const skill of skills) visit(skill.id);
+	for (const key of ready) {
+		for (const child of dependents.get(key) ?? []) {
+			const count = remaining.get(child)! - 1;
+			remaining.set(child, count);
+			if (!count) ready.push(child);
+		}
+	}
+	check(ready.length === skills.length, "Skill prerequisites form a cycle.");
 	return {
 		schemaVersion: 1,
 		id: id(course.id),

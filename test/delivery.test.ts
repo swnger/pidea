@@ -226,6 +226,15 @@ it("delivers once to a private native conversation, isolates profiles and surviv
 		assert.equal(design.courses.length, 1);
 		assert.equal(design.courses[0].id, bundled[0].id);
 		assert.equal(design.pending, null);
+		const beforeLookup = await snapshot();
+		const foreign = await call(replacement, {
+			kind: "read_skills",
+			view: "progress",
+			course: spanish.pending.course,
+			skillId: spanish.pending.skill,
+		});
+		assert.deepEqual(foreign.items, []);
+		assert.deepEqual(await snapshot(), beforeLookup);
 		await assert.rejects(call(replacement, { kind: "skip" }));
 		await assert.rejects(
 			call(replacement, { kind: "question", id: spanish.pending.id, question: "Wrong room", help: "" }),
@@ -262,7 +271,7 @@ it("separates builders, saves concurrent proposals and rejects the retired build
 		const principal = await owner(server, context);
 		const create = await privateSessions(() => server, ["Researching one.", "Researching two."]);
 		const builders = [await create(), await create()];
-		const goals = ["Explain inflation", "Read a map"];
+		const goals = ["Explain inflation".repeat(200), "Read a map"];
 		const edit = (action: unknown, revision: number, created?: SessionId) =>
 			server.host.root(
 				async (ctx) =>
@@ -297,6 +306,9 @@ it("separates builders, saves concurrent proposals and rejects the retired build
 		for (const [index, session] of builders.entries())
 			assert.deepEqual(await call(session), { goal: goals[index], course: null });
 		await assert.rejects(call(builders[0], { kind: "proposal", draftId: drafts[1].id, course: bundled[0] }));
+		await assert.rejects(
+			call(builders[0], { kind: "patch", draftId: drafts[1].id, patch: { title: "Wrong draft" } }),
+		);
 		await Promise.all(builders.map((session, index) => call(session, { kind: "proposal", course: bundled[index] })));
 		assert.deepEqual(
 			(await snapshot()).drafts.map((item) => item.course),

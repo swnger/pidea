@@ -1,4 +1,4 @@
-import { validateCourse } from "./courses.ts";
+import { requestLimit, validateCourse } from "./courses.ts";
 import type { Course, CourseDraft, State } from "./types.ts";
 import { check, text } from "./validation.ts";
 
@@ -17,7 +17,7 @@ export function findDraft(state: State, id: string) {
 
 export function startDraft(state: State, id: string, goal: string): CourseDraft {
 	check(!state.drafts.some((item) => item.id === id), "This draft already exists.");
-	return { id, goal: text(goal, 2000), course: null };
+	return { id, goal: text(goal, requestLimit), course: null };
 }
 
 export function saveProposal(state: State, proposal: Course, draftId?: string): State {
@@ -42,6 +42,34 @@ export function saveProposal(state: State, proposal: Course, draftId?: string): 
 		return { ...state, drafts: [...state.drafts, { ...draft, course }] };
 	}
 	return { ...state, drafts: state.drafts.map((item) => (item === previous ? { ...item, course } : item)) };
+}
+
+export type CoursePatch = {
+	title?: string;
+	goals?: string[];
+	skills?: Course["skills"];
+	remove?: string[];
+};
+
+// Replace complete skills in place by ID, append new ones, and validate the resulting graph atomically.
+export function patchDraft(state: State, draftId: string, patch: CoursePatch): State {
+	const { course } = findDraft(state, draftId);
+	check(course, "Save an initial proposal first.");
+	const { title = course.title, goals = course.goals, skills = [], remove = [] } = patch;
+	check(Array.isArray(skills) && Array.isArray(remove), "Expected skill and removal lists.");
+	const updated = new Map(course.skills.map((skill) => [skill.id, skill]));
+	const touched = new Set<string>();
+	for (const key of remove) {
+		check(updated.delete(key), `Unknown or repeated skill: ${key}.`);
+		touched.add(key);
+	}
+	for (const skill of skills) {
+		check(!touched.has(skill.id), "Change each skill only once per patch.");
+		touched.add(skill.id);
+		updated.set(skill.id, skill);
+	}
+	check(touched.size || patch.title !== undefined || patch.goals !== undefined, "Provide a curriculum change.");
+	return saveProposal(state, { ...course, title, goals, skills: [...updated.values()] }, draftId);
 }
 
 /** An edit holds curriculum only. Progress keeps changing on the live enrollment. */

@@ -16,8 +16,9 @@ import {
 import { type ConversationId, chord } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Tutor } from "../contract.ts";
+import type { CoursePatch } from "../engine/drafts.ts";
 import type { Reply } from "../engine/types.ts";
-import type { teachingContext } from "./context.ts";
+import type { SkillQuery, teachingContext } from "./context.ts";
 
 const id = described(str(), "The current pending.id from pidea__context.");
 const help = described(str({ max: 500 }), "Cumulative hints and assistance given, empty if unaided.");
@@ -33,25 +34,26 @@ const attempt = obj({
 });
 const slug = described(str({ max: 64 }), "Unique lowercase hyphenated slug starting with a letter.");
 const title = str({ max: 120 });
+const skillList = arr(
+	obj({
+		id: slug,
+		title,
+		branch: opt(title),
+		prerequisites: described(arr(str()), "Earlier skill ids; empty for foundations."),
+		concepts: arr(
+			obj({
+				id: slug,
+				objective: described(str({ max: 500 }), "One retrievable or applicable idea."),
+				misconceptions: opt(arr(str({ max: 300 }))),
+			}),
+		),
+	}),
+);
 const curriculum = obj({
 	id: slug,
 	title,
 	goals: arr(str({ max: 500 })),
-	skills: arr(
-		obj({
-			id: slug,
-			title,
-			branch: opt(title),
-			prerequisites: described(arr(str()), "Earlier skill ids; empty for foundations."),
-			concepts: arr(
-				obj({
-					id: slug,
-					objective: described(str({ max: 500 }), "One retrievable or applicable idea."),
-					misconceptions: opt(arr(str({ max: 300 }))),
-				}),
-			),
-		}),
-	),
+	skills: skillList,
 });
 const preferences = obj({
 	minutes: described(int({ min: 1, max: 120 }), "Total daily study minutes across all courses."),
@@ -68,7 +70,9 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 		verb: string,
 		description: string,
 		parameters: P,
-		action?: (args: Static<P>) => Reply,
+		action?: (
+			args: Static<P>,
+		) => Reply | { kind: "patch"; patch: CoursePatch } | ({ kind: "read_skills" } & Partial<SkillQuery>),
 	) {
 		return defineTool({
 			name: `pidea__${verb}`,
@@ -78,14 +82,14 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 			direct: true,
 			callers: ["model"],
 			executionMode: "sequential",
-			replay: action ? "unsafe" : "safe",
+			replay: action && verb !== "read_skills" ? "unsafe" : "safe",
 			execute: async (args, api, context) => {
 				if (!isTutor(api.conversationId)) throw forbidden("Open the current Pidea tutor conversation.");
 				const result = await chord(async (ctx) => {
 					const tutor = await ctx.get(Tutor, {});
 					return action ? tutor.submit({ action: JSON.stringify(action(args)) }, ctx) : tutor.context(ctx);
 				}, context);
-				if (role === "builder") return { output: [{ type: "text", text: result }] };
+				if (role === "builder" || verb === "read_skills") return { output: [{ type: "text", text: result }] };
 				const lesson: ReturnType<typeof teachingContext> = JSON.parse(result);
 				const { pending, stopped, remainingSeconds } = lesson;
 				const text = JSON.stringify(
@@ -98,16 +102,33 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 	const contextTool = tool(
 		"context",
 		role === "builder"
-			? "Read this draft’s goal and existing curriculum."
-			: "Read the assigned activity, settings, skill map, budget and review dates. Times in epoch milliseconds.",
+			? "Read the goal and curriculum. Large drafts return branch counts; use read_skills for details."
+			: "Read the assigned activity, settings, budget, course counts and current skill only. Use read_skills for details. Times in epoch milliseconds.",
 		obj({}),
 	);
 	if (role === "builder")
 		return [
 			contextTool,
 			tool(
+				"read_skills",
+				"Read up to 10 complete skills, optionally by exact branch (empty for unlabelled) or skill ID. Continue with nextOffset until null.",
+				obj({ branch: opt(title), skillId: opt(slug), offset: opt(int({ min: 0 })) }),
+				(args) => ({ kind: "read_skills", ...args }),
+			),
+			tool(
+				"patch",
+				"Update only the supplied draft fields. Append new skills or replace complete skills by ID (include all retained concepts). Omitted skills stay unchanged. Remove by skill ID. All prerequisites must resolve after this call.",
+				obj({
+					title: opt(title),
+					goals: opt(arr(str({ max: 500 }))),
+					skills: opt(skillList),
+					remove: opt(arr(slug)),
+				}),
+				(patch) => ({ kind: "patch", patch }),
+			),
+			tool(
 				"proposal",
-				"Save a curriculum draft for learner approval, not enrollment. Use 4–10 skills and a few concepts each.",
+				"Create or REPLACE the entire draft for learner approval. Use patch for incremental changes. Include 1–10 goals, at least one skill and one concept per skill, up to 5 misconceptions per concept. Total course limit: 2,000,000 JSON characters.",
 				curriculum,
 				(course) => ({
 					kind: "proposal",
@@ -118,6 +139,18 @@ export function tutorTools(isTutor: (conversation: ConversationId) => boolean, r
 		];
 	return [
 		contextTool,
+		tool(
+			"read_skills",
+			"Read only this course. branches lists labels and counts. skills, progress and concepts accept exact branch (empty for unlabelled) or skillId filters. concepts includes due dates in epoch ms and accepts conceptId. prerequisites requires skillId and follows all prerequisite chains across branches (each item is required by requiredBy). Up to 10 items; continue with nextOffset until null.",
+			obj({
+				view: oneOf("branches", "skills", "prerequisites", "concepts", "progress"),
+				branch: opt(title),
+				skillId: opt(slug),
+				conceptId: opt(slug),
+				offset: opt(int({ min: 0 })),
+			}),
+			(args) => ({ kind: "read_skills", ...args }),
+		),
 		tool(
 			"question",
 			"Save an opening or follow-up on the pending activity before asking it. Then ask it verbatim and wait.",

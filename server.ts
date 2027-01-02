@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { PersonsRemoved, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Profile, Tutor } from "./contract.ts";
-import { saveProposal } from "./engine/drafts.ts";
+import { patchDraft, saveProposal } from "./engine/drafts.ts";
 import { rollDay } from "./engine/plan.ts";
 import type { State } from "./engine/types.ts";
 import { pideaPlugin } from "./plugin.ts";
@@ -24,7 +24,7 @@ import { bind, change, newLearner, resetCourse, respond } from "./server/learnin
 import { projectFor } from "./server/projects.ts";
 import { bindingFor, tutors } from "./server/sessions.ts";
 import { type Learner, Store, serveStore } from "./server/store.ts";
-import { teachingContext } from "./tutor/context.ts";
+import { readSkills, teachingContext } from "./tutor/context.ts";
 
 function stale() {
 	return invalid("args", "Your learning plan just changed. Please check the latest version.");
@@ -91,15 +91,56 @@ async function tutorCall(root: Root, session: SessionId, person: PersonId | unde
 		if (!learner || !binding) throw forbidden("Not a Pidea tutor.");
 		if (binding.kind === "builder") {
 			const { id, goal, course, editingCourseId } = binding.draft;
-			if (action === undefined) return JSON.stringify({ goal, course, editingCourseId });
-			if (submitted?.kind !== "proposal" || (submitted.draftId !== undefined && submitted.draftId !== id))
+			if (action === undefined) {
+				const full = JSON.stringify({ goal, course, editingCourseId });
+				if (!course || full.length <= 32_000) return full;
+				const branches = new Map<string, number>();
+				for (const { branch = "" } of course.skills) branches.set(branch, (branches.get(branch) ?? 0) + 1);
+				return JSON.stringify({
+					goal,
+					editingCourseId,
+					course: {
+						id: course.id,
+						title: course.title,
+						goals: course.goals,
+						branches: Object.fromEntries(branches),
+					},
+					summaryOnly: true,
+				});
+			}
+			if (submitted?.draftId !== undefined && submitted.draftId !== id)
+				throw forbidden("A builder can only revise its own draft.");
+			if (submitted?.kind === "read_skills") {
+				const { branch, skillId, offset = 0 } = submitted;
+				if (!Number.isSafeInteger(offset) || offset < 0) throw invalid("args", "Invalid page offset.");
+				const matches = (course?.skills ?? []).filter(
+					(skill) =>
+						(branch === undefined || (skill.branch ?? "") === branch) &&
+						(skillId === undefined || skill.id === skillId),
+				);
+				const skills = matches.slice(offset, offset + 10);
+				return JSON.stringify({
+					skills,
+					nextOffset: offset + skills.length < matches.length ? offset + skills.length : null,
+				});
+			}
+			if (submitted?.kind !== "proposal" && submitted?.kind !== "patch")
 				throw forbidden("A builder can only revise its own draft.");
 			const fingerprint = JSON.stringify(binding.draft);
 			if (original !== undefined && original !== fingerprint) throw stale();
 			original = fingerprint;
-			learner.state = validate(() => saveProposal(learner.state, submitted.course, id));
+			learner.state = validate(() =>
+				submitted.kind === "patch"
+					? patchDraft(learner.state, id, submitted.patch)
+					: saveProposal(learner.state, submitted.course, id),
+			);
 			if (await store.save({ profile: learner }, root)) return JSON.stringify({ saved: true });
 			continue;
+		}
+		if (submitted?.kind === "read_skills") {
+			const enrollment = learner.state.courses.find((item) => item.course.id === binding.course);
+			if (!enrollment) throw forbidden("Open an enrolled course.");
+			return JSON.stringify(validate(() => readSkills(enrollment, submitted)));
 		}
 		const now = epochNow();
 		if (action !== undefined) {

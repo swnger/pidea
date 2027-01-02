@@ -1,6 +1,6 @@
 import { Button, Field, TextArea } from "@earendil-works/elanor-react";
 import { useState } from "react";
-import { bundled } from "../engine/courses.ts";
+import { bundled, requestLimit } from "../engine/courses.ts";
 import type { Course, CourseDraft } from "../engine/types.ts";
 import styles from "./pidea.module.css";
 import { type Props, Target, tutorFor } from "./shared.tsx";
@@ -99,7 +99,13 @@ function DraftActions({ draft, dispatch, back }: Pick<Props, "dispatch"> & { dra
 			{refining && (
 				<Field.Root>
 					<Field.Label>What should change?</Field.Label>
-					<TextArea className={styles.goal} rows={3} value={request} onValueChange={edit} maxLength={2000} />
+					<TextArea
+						className={styles.goal}
+						rows={3}
+						value={request}
+						onValueChange={edit}
+						maxLength={requestLimit}
+					/>
 				</Field.Root>
 			)}
 			<div className={styles.actions}>
@@ -314,7 +320,7 @@ export function NewCourse(props: CoursePage & { today: () => void; draftId?: str
 								value={goal}
 								onValueChange={editGoal}
 								rows={4}
-								maxLength={2000}
+								maxLength={requestLimit}
 							/>
 						</Field.Root>
 						<Button

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
-import { saveProposal } from "../engine/drafts.ts";
+import { patchDraft, saveProposal } from "../engine/drafts.ts";
 import { bundled } from "../engine/index.ts";
 import { bind, change, newLearner, resetCourse, respond, schedule } from "../server/learning.ts";
 import { bindingFor } from "../server/sessions.ts";
@@ -123,4 +123,30 @@ it("keeps edits on restart, drops them on deletion, and leaves unrelated drafts 
 	resetCourse(learner, course, null);
 	assert.deepEqual(learner.state.drafts, [drafts[1]]);
 	assert.equal(bindingFor(learner, builder), null);
+});
+
+it("validates incremental edits as one graph without mutating unrelated skills or live progress", () => {
+	const { state } = editing();
+	const { id } = state.drafts[0];
+	const first = original.skills[0];
+	const extra = {
+		...first,
+		id: "extra",
+		branch: "Extra",
+		prerequisites: [first.id],
+		concepts: [{ id: "extra-concept", objective: "Test" }],
+	};
+	const next = patchDraft(state, id, { skills: [extra] });
+	assert.throws(() => patchDraft(next, id, { remove: [first.id] }), /Missing prerequisite/);
+	assert.throws(() => patchDraft(next, id, { skills: [extra, extra] }), /only once/);
+	assert.throws(() => patchDraft(next, id, { skills: [{ ...first, prerequisites: [extra.id] }] }), /cycle/);
+	const renamed = { ...first, title: "Renamed" };
+	const revised = patchDraft(next, id, { title: "Updated", skills: [renamed], remove: [extra.id] });
+	assert.deepEqual(revised.drafts[0].course, {
+		...original,
+		title: "Updated",
+		skills: [renamed, ...original.skills.slice(1)],
+	});
+	assert.deepEqual(revised.courses, state.courses);
+	assert.deepEqual(next.drafts[0].course?.skills.at(-1), extra);
 });
