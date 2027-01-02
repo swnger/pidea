@@ -1,86 +1,518 @@
 {
 	"schemaVersion": 1,
 	"id": "system-design",
-	"revision": 1,
+	"revision": 2,
 	"title": "System Design",
 	"goals": [
+		"Turn requirements and traffic estimates into a scalable, secure service architecture.",
+		"Choose APIs, storage, caches and data partitions for a workload.",
 		"Explain what a user can observe when data is replicated.",
-		"Design a consistency guarantee and defend its cost during a failure."
+		"Design a consistency guarantee and defend its cost during a failure.",
+		"Design and operate an event-driven service, then defend an end-to-end architecture under load and during outages."
 	],
 	"skills": [
 		{
-			"id": "replication",
-			"title": "Why replicate data?",
-			"branch": "Replication and consistency",
+			"id": "requirements",
+			"title": "Scope a service",
+			"branch": "Architecture fundamentals",
 			"prerequisites": [],
+			"concepts": [
+				{
+					"id": "workload",
+					"objective": "Turn a URL shortener brief into user flows, functional requirements, constraints and explicit exclusions."
+				},
+				{
+					"id": "acceptance",
+					"objective": "Write a testable acceptance criterion for creating a link and another for following an expired link."
+				}
+			]
+		},
+		{
+			"id": "capacity",
+			"title": "Estimate traffic, bandwidth and storage",
+			"branch": "Architecture fundamentals",
+			"prerequisites": ["requirements"],
+			"concepts": [
+				{
+					"id": "sizing",
+					"objective": "Estimate peak read and write rates, bandwidth and retained storage from traffic assumptions, checking units.",
+					"misconceptions": ["Average traffic is sufficient for peak capacity planning."]
+				},
+				{
+					"id": "sensitivity",
+					"objective": "Identify which capacity estimate changes most if the read-to-write ratio doubles at fixed write volume."
+				}
+			]
+		},
+		{
+			"id": "reliability-targets",
+			"title": "Set service objectives and error budgets",
+			"branch": "Architecture fundamentals",
+			"prerequisites": ["requirements"],
+			"concepts": [
+				{
+					"id": "service-targets",
+					"objective": "Define measurable availability and percentile latency objectives and calculate an error budget."
+				},
+				{
+					"id": "eligible-requests",
+					"objective": "Decide which redirects, expired links and timeouts count toward the availability indicator.",
+					"misconceptions": ["Every HTTP error is a service failure."]
+				}
+			]
+		},
+		{
+			"id": "request-path",
+			"title": "Trace an HTTPS request",
+			"branch": "Architecture fundamentals",
+			"prerequisites": ["requirements"],
+			"concepts": [
+				{
+					"id": "network-path",
+					"objective": "Trace an HTTPS request through DNS, TCP, TLS, a reverse proxy and a load balancer to a backend."
+				},
+				{
+					"id": "path-failure",
+					"objective": "Identify where TLS terminates and distinguish a failed handshake from a backend timeout using client observations."
+				}
+			]
+		},
+		{
+			"id": "api-design",
+			"title": "Choose protocols and design API contracts",
+			"branch": "Architecture fundamentals",
+			"prerequisites": ["request-path"],
+			"concepts": [
+				{
+					"id": "api-contract",
+					"objective": "Select REST, GraphQL, gRPC or WebSockets for a client interaction and specify a paginated history API for chat."
+				},
+				{
+					"id": "cursor-test",
+					"objective": "Test a history cursor for skipped or repeated messages when two new messages arrive between pages."
+				}
+			]
+		},
+		{
+			"id": "security",
+			"title": "Secure service boundaries and data",
+			"branch": "Architecture fundamentals",
+			"prerequisites": ["api-design"],
+			"concepts": [
+				{
+					"id": "access-control",
+					"objective": "Mark trust boundaries, authentication and per-resource authorization checks on a request diagram.",
+					"misconceptions": ["An authenticated user can access every object whose ID they know."]
+				},
+				{
+					"id": "data-security",
+					"objective": "Specify encryption in transit and at rest and how services obtain and rotate secrets without exposing them in logs."
+				}
+			]
+		},
+		{
+			"id": "storage",
+			"title": "Choose a database and model its data",
+			"branch": "Storage and scalability",
+			"prerequisites": ["requirements"],
+			"concepts": [
+				{
+					"id": "store-selection",
+					"objective": "Choose relational, document or key-value storage for a workload using query patterns and integrity constraints."
+				},
+				{
+					"id": "catalog-model",
+					"objective": "Sketch a catalog schema that supports two named queries and enforces unique product identifiers."
+				}
+			]
+		},
+		{
+			"id": "indexing",
+			"title": "Design and evaluate database indexes",
+			"branch": "Storage and scalability",
+			"prerequisites": ["storage"],
+			"concepts": [
+				{
+					"id": "index-plan",
+					"objective": "Design a compound index for a query and account for its storage and write costs."
+				},
+				{
+					"id": "query-plan",
+					"objective": "Compare two execution plans to check whether the index reduces rows scanned or eliminates a sort."
+				}
+			]
+		},
+		{
+			"id": "transactions",
+			"title": "Protect invariants with transactions",
+			"branch": "Storage and scalability",
+			"prerequisites": ["storage"],
+			"concepts": [
+				{
+					"id": "booking-race",
+					"objective": "Interleave two buyers' reads and writes to demonstrate a double booking."
+				},
+				{
+					"id": "transaction-boundaries",
+					"objective": "Use ACID properties and an isolation level or atomic constraint to prevent conflicting seat bookings.",
+					"misconceptions": ["Every database transaction runs with serializable isolation."]
+				}
+			]
+		},
+		{
+			"id": "media",
+			"title": "Design distributed media storage",
+			"branch": "Storage and scalability",
+			"prerequisites": ["storage", "capacity"],
+			"concepts": [
+				{
+					"id": "media-storage",
+					"objective": "Choose among object, block and shared file storage for video uploads, processing and delivery, identifying where distributed storage is needed."
+				},
+				{
+					"id": "resume-upload",
+					"objective": "Identify which upload state must survive a worker restart to resume processing without publishing incomplete video."
+				}
+			]
+		},
+		{
+			"id": "sharding",
+			"title": "Partition data and rebalance shards",
+			"branch": "Storage and scalability",
+			"prerequisites": ["storage", "capacity"],
+			"concepts": [
+				{
+					"id": "shard-plan",
+					"objective": "Compare range partitioning and consistent hashing for a growing dataset, predicting hot keys and rebalancing costs.",
+					"misconceptions": ["Sharding and replication solve the same problem."]
+				},
+				{
+					"id": "hot-key",
+					"objective": "Distinguish a single hot key from uneven shard sizes and choose a remedy for each."
+				}
+			]
+		},
+		{
+			"id": "scaling",
+			"title": "Scale and load-balance a service",
+			"branch": "Storage and scalability",
+			"prerequisites": ["capacity", "request-path"],
+			"concepts": [
+				{
+					"id": "scale-service",
+					"objective": "Use bottleneck measurements to choose vertical scaling, load-balanced stateless instances or autoscaling for a catalog service."
+				},
+				{
+					"id": "scale-signal",
+					"objective": "Choose a scaling signal and account for worker startup time during a burst."
+				}
+			]
+		},
+		{
+			"id": "rate-limiting",
+			"title": "Enforce rate limits across instances",
+			"branch": "Storage and scalability",
+			"prerequisites": ["scaling", "api-design"],
+			"concepts": [
+				{
+					"id": "traffic-control",
+					"objective": "Choose a per-client rate limit and explain how a stateless service enforces it across multiple instances."
+				},
+				{
+					"id": "burst-limit",
+					"objective": "Trace a token bucket through a burst spread across three servers and compute accepted requests.",
+					"misconceptions": ["Independent per-server limits enforce the same global limit."]
+				}
+			]
+		},
+		{
+			"id": "caching",
+			"title": "Design CDN and Redis caching policies",
+			"branch": "Storage and scalability",
+			"prerequisites": ["scaling", "storage"],
+			"concepts": [
+				{
+					"id": "cache-placement",
+					"objective": "Place a CDN and a Redis cache-aside layer in a catalog request path and choose eviction and stampede protection policies."
+				},
+				{
+					"id": "cache-freshness",
+					"objective": "Distinguish a stale cache hit from a stale replica read and select a TTL and invalidation strategy."
+				}
+			]
+		},
+		{
+			"id": "replication",
+			"title": "Choose when to replicate data",
+			"branch": "Distributed systems",
+			"prerequisites": ["request-path", "storage"],
 			"concepts": [
 				{
 					"id": "read-replicas",
 					"objective": "Decide whether an extra copy of a busy product catalog would relieve its bottleneck.",
 					"misconceptions": ["Extra read replicas remove the write bottleneck."]
 				},
-				{ "id": "redundancy", "objective": "Distinguish surviving a disk failure from recovering a deleted order." }
+				{
+					"id": "redundancy",
+					"objective": "Distinguish surviving a disk failure from recovering a deleted order."
+				}
 			]
 		},
 		{
 			"id": "replica-lag",
-			"title": "Reason about stale reads",
-			"branch": "Replication and consistency",
+			"title": "Diagnose stale reads",
+			"branch": "Distributed systems",
 			"prerequisites": ["replication"],
 			"concepts": [
 				{
 					"id": "replica-lag",
 					"objective": "Trace a profile edit and a read through a primary and a lagging replica.",
 					"misconceptions": ["A successful write makes every replica current."]
+				},
+				{
+					"id": "replica-versions",
+					"objective": "Predict the values visible across two replicas as each applies a sequence of edits at different times."
+				}
+			]
+		},
+		{
+			"id": "clocks",
+			"title": "Order events with logical clocks",
+			"branch": "Distributed systems",
+			"prerequisites": ["replica-lag"],
+			"concepts": [
+				{
+					"id": "lamport-trace",
+					"objective": "Assign Lamport timestamps to a trace of local events, sends and receives."
+				},
+				{
+					"id": "logical-order",
+					"objective": "Use logical clocks to reason about causal ordering and identify concurrent edits using version vectors.",
+					"misconceptions": ["A lower Lamport timestamp proves causality."]
 				}
 			]
 		},
 		{
 			"id": "session-consistency",
-			"title": "Read your own writes",
-			"branch": "Replication and consistency",
+			"title": "Design and test session guarantees",
+			"branch": "Distributed systems",
 			"prerequisites": ["replica-lag"],
 			"concepts": [
 				{
 					"id": "read-own-writes",
 					"objective": "Design a read-your-writes policy for a newly published comment when replication delay is unbounded.",
 					"misconceptions": ["A fixed timeout guarantees a fresh replica."]
+				},
+				{
+					"id": "session-traces",
+					"objective": "Classify read histories by whether they violate monotonic reads, read-your-writes or linearizability."
 				}
 			]
 		},
 		{
 			"id": "acknowledgments",
 			"title": "Choose when to acknowledge a write",
-			"branch": "Replication and consistency",
+			"branch": "Distributed systems",
 			"prerequisites": ["replica-lag"],
 			"concepts": [
 				{
 					"id": "synchronous-replication",
 					"objective": "Compare latency and possible data loss for a payment acknowledged before versus after remote replication."
+				},
+				{
+					"id": "ack-durability",
+					"objective": "Distinguish remote receipt, durable storage and application of a write when interpreting an acknowledgment."
+				}
+			]
+		},
+		{
+			"id": "quorum-design",
+			"title": "Calculate read and write quorums",
+			"branch": "Distributed systems",
+			"prerequisites": ["acknowledgments"],
+			"concepts": [
+				{
+					"id": "quorums",
+					"objective": "Calculate read and write quorum overlap for a fixed replica set and explain what failures block progress.",
+					"misconceptions": ["Overlapping quorums alone guarantee linearizability."]
+				},
+				{
+					"id": "quorum-choice",
+					"objective": "Choose thresholds for five replicas given a required failure tolerance and test them against a 3–2 split."
+				}
+			]
+		},
+		{
+			"id": "raft",
+			"title": "Trace Raft elections and commitment",
+			"branch": "Distributed systems",
+			"prerequisites": ["quorum-design"],
+			"concepts": [
+				{
+					"id": "consensus",
+					"objective": "Trace a Raft election and log commitment in a three-node cluster to explain why an isolated minority cannot commit new writes."
+				},
+				{
+					"id": "leader-rejoin",
+					"objective": "Predict what happens to an isolated leader's conflicting uncommitted entry when it rejoins a higher-term cluster."
 				}
 			]
 		},
 		{
 			"id": "failover",
-			"title": "Recover from a primary failure",
-			"branch": "Failure and availability",
-			"prerequisites": ["acknowledgments"],
+			"title": "Plan failover and disaster recovery",
+			"branch": "Distributed systems",
+			"prerequisites": ["acknowledgments", "raft"],
 			"concepts": [
 				{
 					"id": "promotion",
 					"objective": "Predict what happens to an acknowledged reservation if an out-of-date replica is promoted."
+				},
+				{
+					"id": "disaster-recovery",
+					"objective": "Design a backup restore and failover drill that measures recovery time and data loss against RTO and RPO targets."
 				}
 			]
 		},
 		{
 			"id": "availability",
-			"title": "Defend an availability trade-off",
-			"branch": "Failure and availability",
+			"title": "Defend partition policies using CAP and PACELC",
+			"branch": "Distributed systems",
 			"prerequisites": ["session-consistency", "failover"],
 			"concepts": [
 				{
 					"id": "partition-policy",
 					"objective": "Decide whether to serve, wait or fail during a partition for a news feed versus a seat booking. Explain the guarantees lost."
+				},
+				{
+					"id": "cap-pacelc",
+					"objective": "Apply CAP during a partition and PACELC during normal operation to justify consistency choices.",
+					"misconceptions": ["CAP means choosing any two properties permanently."]
+				}
+			]
+		},
+		{
+			"id": "distributed-services",
+			"title": "Set service boundaries and data ownership",
+			"branch": "Services and operations",
+			"prerequisites": ["api-design", "storage"],
+			"concepts": [
+				{
+					"id": "service-boundaries",
+					"objective": "Compare a modular monolith with independently deployed services for checkout, specifying data ownership and service discovery."
+				},
+				{
+					"id": "dependency-map",
+					"objective": "Draw the checkout call graph and identify a synchronous dependency that prevents independent operation."
+				}
+			]
+		},
+		{
+			"id": "messaging",
+			"title": "Choose queues or Kafka streams",
+			"branch": "Services and operations",
+			"prerequisites": ["distributed-services"],
+			"concepts": [
+				{
+					"id": "event-delivery",
+					"objective": "Choose a work queue or Kafka event stream for order processing based on replay, partition ordering and consumer groups."
+				},
+				{
+					"id": "partition-order",
+					"objective": "Choose a partition key for per-order sequencing and identify which events can be processed in parallel."
+				}
+			]
+		},
+		{
+			"id": "idempotency",
+			"title": "Handle duplicate delivery and lost responses",
+			"branch": "Services and operations",
+			"prerequisites": ["messaging", "transactions"],
+			"concepts": [
+				{
+					"id": "deduplication",
+					"objective": "Design an idempotent payment handler for duplicate deliveries and retries after a lost response.",
+					"misconceptions": ["Exactly-once broker processing automatically covers external payment effects."]
+				},
+				{
+					"id": "payment-reconciliation",
+					"objective": "Recover when a provider charges a card but the worker crashes before recording the result."
+				}
+			]
+		},
+		{
+			"id": "workflows",
+			"title": "Coordinate transactions and sagas",
+			"branch": "Services and operations",
+			"prerequisites": ["idempotency"],
+			"concepts": [
+				{
+					"id": "saga",
+					"objective": "Compare a distributed transaction with a saga and define compensating actions for a checkout that fails after inventory reservation."
+				},
+				{
+					"id": "failed-compensation",
+					"objective": "Specify how to detect, retry and escalate a failed inventory release without releasing stock twice."
+				}
+			]
+		},
+		{
+			"id": "resilience",
+			"title": "Contain cascading failures",
+			"branch": "Services and operations",
+			"prerequisites": ["distributed-services", "reliability-targets", "idempotency"],
+			"concepts": [
+				{
+					"id": "overload",
+					"objective": "Use deadlines, bounded retries with exponential backoff and jitter, circuit breakers and fault isolation to contain a downstream outage."
+				},
+				{
+					"id": "retry-budget",
+					"objective": "Calculate worst-case downstream attempts across three retrying layers and redesign the retry budget."
+				}
+			]
+		},
+		{
+			"id": "monitoring",
+			"title": "Diagnose production failures with telemetry",
+			"branch": "Services and operations",
+			"prerequisites": ["reliability-targets", "distributed-services"],
+			"concepts": [
+				{
+					"id": "observability",
+					"objective": "Specify latency, traffic, error and saturation metrics, correlate logs and traces, and define an actionable SLO-based alert."
+				},
+				{
+					"id": "incident-trace",
+					"objective": "Use a slow request trace and correlated logs to distinguish queue delay from database execution time."
+				}
+			]
+		},
+		{
+			"id": "architecture-review",
+			"title": "Defend an end-to-end system design",
+			"branch": "Services and operations",
+			"prerequisites": [
+				"security",
+				"indexing",
+				"media",
+				"sharding",
+				"rate-limiting",
+				"caching",
+				"clocks",
+				"availability",
+				"workflows",
+				"resilience",
+				"monitoring"
+			],
+			"concepts": [
+				{
+					"id": "design-review",
+					"objective": "Connect traffic estimates, API contracts, storage choices and user-visible guarantees in a diagram and defend one rejected alternative."
+				},
+				{
+					"id": "capstone",
+					"objective": "Present a complete design for a URL shortener, chat app, news feed, video platform or payment service, then revise it under a tenfold traffic spike and a regional outage."
 				}
 			]
 		}
